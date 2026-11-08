@@ -1,4 +1,5 @@
 ﻿from pathlib import Path
+import re
 
 from pypdf import PdfReader
 from docx import Document
@@ -11,6 +12,48 @@ SUPPORTED_TYPES = {
 }
 
 
+# A wide run of spaces in pypdf's layout mode marks a visible gap between
+# two pieces of text on the same line (e.g. a name on the left and a job
+# title on the right: ~49 spaces). Justified body text also shows gaps
+# inside words in layout mode ("Sce   ne", 11-19 spaces), so only wide
+# gaps followed by a capital letter count as a separate piece.
+_LAYOUT_GAP = re.compile(r" {3,}")
+_MIN_SEPARATE_GAP = 20
+
+
+def _split_glued_segments(text: str, layout_text: str) -> str:
+    """
+    pypdf's default extraction joins text pieces that share a line with no
+    separator, so "JASWANTH GOGINENI" + "CINEMATIC ARTIST" becomes
+    "JASWANTH GOGINENICINEMATIC ARTIST". Layout mode keeps the visual gap.
+    Use it only to find those joins and put a line break there; the rest
+    of the default text is left unchanged.
+    """
+    for layout_line in layout_text.splitlines():
+        line = layout_line.strip()
+        gaps = list(_LAYOUT_GAP.finditer(line))
+
+        for index, gap in enumerate(gaps):
+            start = gaps[index - 1].end() if index else 0
+            end = gaps[index + 1].start() if index + 1 < len(gaps) else len(line)
+            left = line[start:gap.start()].strip()
+            right = line[gap.end():end].strip()
+
+            if (
+                not left
+                or not right
+                or len(gap.group()) < _MIN_SEPARATE_GAP
+                or not right[0].isupper()
+            ):
+                continue
+
+            glued = left + right
+            if glued in text:
+                text = text.replace(glued, left + "\n" + right, 1)
+
+    return text
+
+
 def extract_pdf(path: Path) -> str:
     reader = PdfReader(str(path))
 
@@ -18,6 +61,15 @@ def extract_pdf(path: Path) -> str:
 
     for page in reader.pages:
         text = page.extract_text() or ""
+
+        try:
+            layout_text = page.extract_text(extraction_mode="layout") or ""
+        except Exception:
+            layout_text = ""
+
+        if layout_text:
+            text = _split_glued_segments(text, layout_text)
+
         pages.append(text)
 
     return "\n".join(pages).strip()
