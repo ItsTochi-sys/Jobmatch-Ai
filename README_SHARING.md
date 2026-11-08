@@ -53,6 +53,18 @@ Visitors must enter a password first.
    link and the password.
 4. Press **Ctrl+C** or close the window to take the link offline.
 
+## After changing the code
+
+Double-click **Update JobMatch AI** on the Desktop (it runs `Update-JobMatch.ps1`). It:
+
+1. shows what changed,
+2. runs the regression tests and **stops if any fail** (nothing is committed or restarted),
+3. asks for a short description and commits to git (refuses if a password or personal file
+   would be included),
+4. pushes, if a remote such as GitHub has been added,
+5. restarts whichever copies are running (this-PC copy and the shared copy), so the public
+   link serves the new code at the same address.
+
 ## What visitors should expect
 
 - An analysis takes about 30 seconds; if two people use it at once, the second one waits.

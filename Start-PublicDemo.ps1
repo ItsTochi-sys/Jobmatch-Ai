@@ -84,5 +84,14 @@ finally {
     Write-Host "Stopping: taking the link offline and closing the app..." -ForegroundColor Yellow
     & $Tailscale funnel reset *> $null
     if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+    # Update-JobMatch.ps1 may have restarted the app with a new process;
+    # stop whatever JobMatch copy is serving the shared port now.
+    $listener = Get-NetTCPConnection -LocalPort $AppPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($listener) {
+        $cmdLine = (Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)").CommandLine
+        if ($cmdLine -match "streamlit run app\.py") {
+            Stop-Process -Id $listener.OwningProcess -Force -ErrorAction SilentlyContinue
+        }
+    }
     Write-Host "Stopped. The link no longer works." -ForegroundColor Yellow
 }
