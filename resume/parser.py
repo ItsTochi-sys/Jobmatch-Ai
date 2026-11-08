@@ -1,5 +1,6 @@
 ﻿from pathlib import Path
 import re
+import unicodedata
 
 from pypdf import PdfReader
 from docx import Document
@@ -105,7 +106,24 @@ def extract_txt(path: Path) -> str:
     ).strip()
 
 
+# Typographic ligatures (ﬀ ﬁ ﬂ ﬃ ﬄ ﬅ ﬆ) are common in designed PDFs.
+# Left as-is, "workﬂows" does not match "workflows" in the matcher or in
+# the generators' claim validation.
+_LIGATURES = {
+    code: unicodedata.normalize("NFKC", chr(code))
+    for code in range(0xFB00, 0xFB07)
+}
+
+
+def _replace_ligatures(text: str) -> str:
+    return text.translate(_LIGATURES)
+
+
 def extract_resume_text(file_path: str) -> str:
+    return _replace_ligatures(_extract_resume_text(file_path))
+
+
+def _extract_resume_text(file_path: str) -> str:
     path = Path(file_path)
 
     if not path.exists():

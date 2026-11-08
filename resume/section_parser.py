@@ -101,10 +101,55 @@ def _normalize_heading(text: str) -> str:
     return text.strip()
 
 
-def _detect_section_heading(line: str):
+# Keywords for ALL-CAPS headings that are not exact aliases, e.g.
+# "TECHNICAL & CREATIVE SKILLS" or "CINEMATIC PROJECTS & PORTFOLIO
+# HIGHLIGHTS". Checked in this order.
+HEADING_KEYWORDS = (
+    ("projects", ("project", "portfolio")),
+    ("skills", ("skill", "competenc", "proficienc", "toolkit")),
+    ("experience", ("experience", "employment", "work history", "career history")),
+    ("education", ("education", "academic")),
+    ("certifications", ("certification", "certificate", "licens")),
+    ("summary", ("summary", "profile", "objective")),
+)
+
+OTHER_SECTION = "other"
+MAX_HEADING_WORDS = 6
+
+
+def _looks_like_heading(line: str) -> bool:
+    """Short line without sentence or list punctuation."""
+    stripped = line.strip()
+    words = stripped.split()
+    return (
+        0 < len(words) <= MAX_HEADING_WORDS
+        and not re.search(r"[,.;|]$", stripped)
+        and "," not in stripped
+        and not re.search(r"\d", stripped)
+    )
+
+
+def _is_all_caps_heading(line: str) -> bool:
+    letters = [char for char in line if char.isalpha()]
+    return (
+        len(letters) >= 3
+        and all(char.isupper() for char in letters)
+        and len(line.split()) >= 2
+        and _looks_like_heading(line)
+    )
+
+
+def _detect_section_heading(line: str, allow_fallback: bool = False):
     """
     Return the internal section name if the line is a
     recognized resume section heading.
+
+    Exact aliases always count. When allow_fallback is True (after the
+    header), also accept:
+      - short lines ending with an alias ("Technical & Creative Skills")
+      - short ALL-CAPS lines containing a section keyword
+      - other short ALL-CAPS lines, as an "other" section, so their
+        content does not spill into the previous section
     """
 
     normalized = _normalize_heading(line)
@@ -114,7 +159,22 @@ def _detect_section_heading(line: str):
         if normalized in aliases:
             return section_name
 
-    return None
+    if not allow_fallback or not _looks_like_heading(line):
+        return None
+
+    for section_name, aliases in SECTION_ALIASES.items():
+        for alias in aliases:
+            if normalized.endswith(" " + alias):
+                return section_name
+
+    if not _is_all_caps_heading(line):
+        return None
+
+    for section_name, keywords in HEADING_KEYWORDS:
+        if any(keyword in normalized for keyword in keywords):
+            return section_name
+
+    return OTHER_SECTION
 
 
 def parse_resume_sections(
@@ -148,7 +208,8 @@ def parse_resume_sections(
             continue
 
         detected_section = _detect_section_heading(
-            line
+            line,
+            allow_fallback=(current_section != "header"),
         )
 
         if detected_section:

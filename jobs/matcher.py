@@ -1837,6 +1837,25 @@ _GENERIC_WEAK_TOKENS = {
     "administrative",
     "experience",
     "platform",
+    # Everyday words that showed up as the only "evidence" for creative
+    # job requirements (e.g. "under" + "production", "clear" + "details",
+    # "players" + "events", "projects" for "balancing multiple projects").
+    # "under" itself stays meaningful: "under ... deadlines" is real
+    # evidence for "working under deadlines".
+    "high",
+    "end",
+    "clear",
+    "detail",
+    "details",
+    "real",
+    "time",
+    "final",
+    "quality",
+    "players",
+    "events",
+    "production",
+    "project",
+    "projects",
 }
 
 
@@ -1987,6 +2006,67 @@ _GENERIC_TECHNICAL_REQUIREMENT_PATTERNS = (
 )
 
 
+# Named creative / 3D / post-production software. Matched as whole words
+# (so "unity" never matches inside "community") and reduced to one
+# canonical name per tool so "UE5" in a resume satisfies "Unreal".
+_CREATIVE_SOFTWARE_ALIASES = (
+    ("unreal engine", "unreal"),
+    ("unreal", "unreal"),
+    ("ue4", "unreal"),
+    ("ue5", "unreal"),
+    ("autodesk maya", "maya"),
+    ("maya", "maya"),
+    ("3ds max", "3ds max"),
+    ("3dsmax", "3ds max"),
+    ("3ds", "3ds max"),
+    ("unity", "unity"),
+    ("frostbite", "frostbite"),
+    ("houdini", "houdini"),
+    ("blender", "blender"),
+    ("katana", "katana"),
+    ("arnold", "arnold"),
+    ("nuke", "nuke"),
+    ("adobe photoshop", "photoshop"),
+    ("photoshop", "photoshop"),
+    ("adobe lightroom", "lightroom"),
+    ("lightroom", "lightroom"),
+    ("after effects", "after effects"),
+    ("premiere pro", "premiere pro"),
+    ("davinci resolve", "davinci resolve"),
+    ("substance painter", "substance painter"),
+    ("substance designer", "substance designer"),
+    ("zbrush", "zbrush"),
+    ("cinema 4d", "cinema 4d"),
+    ("redshift", "redshift"),
+    ("renderman", "renderman"),
+    ("v ray", "v-ray"),
+    ("vray", "v-ray"),
+    ("motionbuilder", "motionbuilder"),
+)
+
+_CREATIVE_SOFTWARE_PATTERNS = tuple(
+    (
+        re.compile(
+            r"(?<![a-z0-9])"
+            + r"[\s\-]?".join(re.escape(part) for part in alias.split())
+            + r"(?![a-z0-9])"
+        ),
+        canonical,
+    )
+    for alias, canonical in _CREATIVE_SOFTWARE_ALIASES
+)
+
+
+def _creative_software_terms(text: str) -> List[str]:
+    """Canonical creative-software names mentioned in text, in order."""
+    normalized = _normalize_text(text)
+    found: List[str] = []
+    for pattern, canonical in _CREATIVE_SOFTWARE_PATTERNS:
+        if canonical not in found and pattern.search(normalized):
+            found.append(canonical)
+    return found
+
+
 def _is_specialized_technical_requirement(
     requirement: str,
 ) -> bool:
@@ -1999,7 +2079,7 @@ def _is_specialized_technical_requirement(
     return any(
         pattern in text
         for pattern in _GENERIC_TECHNICAL_REQUIREMENT_PATTERNS
-    )
+    ) or bool(_creative_software_terms(text))
 
 
 def _technical_requirement_terms(
@@ -2077,10 +2157,24 @@ def _specialized_technical_match(
         requirement_text
     )
 
-    if not terms:
+    creative_required = _creative_software_terms(
+        requirement_text
+    )
+
+    if not terms and not creative_required:
         return False, []
 
-    matched = []
+    creative_in_resume = set(
+        _creative_software_terms(
+            candidate_normalized
+        )
+    )
+
+    matched = [
+        term
+        for term in creative_required
+        if term in creative_in_resume
+    ]
 
     for term in terms:
 
@@ -2144,10 +2238,16 @@ _TECHNICAL_DOMAIN_GROUPS = {
         "suitescript",
         "python",
     ),
+    # Not the bare word "workflow": "explore new workflows" or "engine
+    # workflows" are not workflow-automation requirements.
     "workflow": (
-        "workflow",
         "suiteflow",
         "workflow automation",
+        "automated workflow",
+        "automated workflows",
+        "workflow tool",
+        "workflow tools",
+        "power automate",
     ),
     "integration": (
         "integration",
@@ -3818,6 +3918,62 @@ def _classify_generic_requirement(
                 "evidence for this requirement."
             ),
         )
+
+    # --------------------------------------------------------
+    # Experience with named tools that the resume lists only in
+    # skills or projects: relevant, but work experience with the
+    # tool is not shown, so never more than PARTIAL.
+    # --------------------------------------------------------
+
+    if str(category or "").strip().lower() == "experience":
+
+        named_tools = list(
+            dict.fromkeys(
+                _creative_software_terms(requirement_text)
+                + _technical_requirement_terms(requirement_text)
+            )
+        )
+
+        if named_tools:
+
+            whole_resume = _normalize_text(
+                _flatten_original_resume(profile)
+            )
+
+            resume_creative = set(
+                _creative_software_terms(whole_resume)
+            )
+
+            found_tools = [
+                tool
+                for tool in named_tools
+                if tool in resume_creative
+                or (
+                    tool not in dict(_CREATIVE_SOFTWARE_ALIASES).values()
+                    and re.search(
+                        r"(?<![a-z0-9])"
+                        + re.escape(tool)
+                        + r"(?![a-z0-9])",
+                        whole_resume,
+                    )
+                )
+            ]
+
+            if found_tools:
+
+                return (
+                    "PARTIAL",
+                    [
+                        f"Listed in resume skills/projects: {tool}"
+                        for tool in found_tools
+                    ],
+                    (
+                        "The resume lists "
+                        + ", ".join(found_tools)
+                        + " in its skills or projects, but work "
+                        "experience with them is not shown."
+                    ),
+                )
 
     return (
         "MISSING",

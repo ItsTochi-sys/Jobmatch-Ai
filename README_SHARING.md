@@ -23,6 +23,23 @@ Visitors must enter a password first.
 4. **Enable Funnel.** The first time you run the start script, Tailscale prints a link asking
    you to enable HTTPS and Funnel for your account. Open it, approve, and the script continues.
 
+5. **Feedback emails (optional but recommended).** Visitors can send feedback and change
+   requests from the bottom of the page. Every message is saved in
+   `data\feedback\feedback.jsonl` on this PC; to also get each one in Gmail:
+   - Turn on 2-Step Verification for your Google account (required for app passwords).
+   - Create an app password at <https://myaccount.google.com/apppasswords>
+     (name it `JobMatch AI`). Google shows a 16-letter password once.
+   - Add this to `.streamlit\secrets.toml`, below the `app_password` line:
+
+     ```toml
+     [feedback]
+     gmail_address = "your-address@gmail.com"
+     gmail_app_password = "the 16-letter app password"
+     ```
+
+   - Restart the app. The app password only lets the app send mail; you can revoke it on the
+     same Google page at any time.
+
 ## Every time you want to share it
 
 1. Make sure Ollama is running.

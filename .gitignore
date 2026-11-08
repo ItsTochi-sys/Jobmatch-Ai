@@ -36,6 +36,7 @@ CHAT_HANDOFF.before*
 data/resumes/
 data/generated/
 data/sessions/
+data/feedback/
 data/resume_profile.json
 data/resume_analysis.json
 data/resume_extraction_quality.json

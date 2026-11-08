@@ -2,6 +2,7 @@ from pathlib import Path
 import hmac
 import os
 import tempfile
+import time
 
 import streamlit as st
 
@@ -26,6 +27,13 @@ from resume.generator import generate_tailored_resume
 from cover_letter.generator import generate_cover_letter
 from documents.pdf import generate_resume_pdf
 from documents.cover_letter_pdf import generate_cover_letter_pdf
+from feedback.service import (
+    KINDS as FEEDBACK_KINDS,
+    MAX_EMAIL as FEEDBACK_MAX_EMAIL,
+    MAX_MESSAGE as FEEDBACK_MAX_MESSAGE,
+    MAX_NAME as FEEDBACK_MAX_NAME,
+    submit_feedback,
+)
 
 
 
@@ -38,6 +46,34 @@ st.set_page_config(
     page_icon="🎯",
     layout="wide",
 )
+
+
+# ============================================================
+# PAGE HEADER WITH "ABOUT" (top right)
+# ============================================================
+# The About text lives in config/about.md so it can be edited without
+# touching code.
+
+ABOUT_FILE = Path(__file__).resolve().parent / "config" / "about.md"
+
+
+def _about_markdown() -> str:
+    try:
+        return ABOUT_FILE.read_text(encoding="utf-8")
+    except OSError:
+        return "### About the maker\n\nThis information is not available right now."
+
+
+def render_page_header() -> None:
+    title_column, about_column = st.columns(
+        [6, 1],
+        vertical_alignment="center",
+    )
+    with title_column:
+        st.title("🎯 JobMatch AI")
+    with about_column:
+        with st.popover("About", icon="👤"):
+            st.markdown(_about_markdown())
 
 
 # ============================================================
@@ -68,7 +104,7 @@ def _require_password() -> None:
     if not expected or st.session_state.get("access_granted"):
         return
 
-    st.title("🎯 JobMatch AI")
+    render_page_header()
     st.caption("This demo runs on a personal computer and is password protected.")
 
     with st.form("access_form"):
@@ -384,7 +420,7 @@ def display_match_items(
 # HEADER
 # ============================================================
 
-st.title("🎯 JobMatch AI")
+render_page_header()
 
 st.write(
     "Analyze a resume, analyze a job description, "
@@ -2186,4 +2222,112 @@ if (
                 file_name="tailored_cover_letter.pdf",
                 mime="application/pdf",
                 key="download_tailored_cover_letter_button",
+            )
+
+
+# ============================================================
+# FEEDBACK & CHANGE REQUESTS
+# ============================================================
+# Each message is saved to data/feedback/feedback.jsonl (git-ignored)
+# and emailed to the owner when [feedback] is set in
+# .streamlit/secrets.toml. Visitors never see email/config errors.
+
+FEEDBACK_PER_SESSION = 3
+FEEDBACK_COOLDOWN_SECONDS = 30
+FEEDBACK_FIELDS = ("feedback_name", "feedback_email", "feedback_message")
+
+
+def _feedback_config():
+    try:
+        return dict(st.secrets.get("feedback", {}))
+    except Exception:
+        return None
+
+
+st.divider()
+st.header("Feedback & change requests")
+st.caption(
+    "Found a problem, or have an idea for the site? Your message goes "
+    "straight to the maker. Name and email are optional; add an email "
+    "only if you would like a reply."
+)
+
+if st.session_state.pop("feedback_clear", False):
+    for field in FEEDBACK_FIELDS:
+        st.session_state[field] = ""
+
+if st.session_state.pop("feedback_thanks", False):
+    st.success("Thank you! Your message was sent.")
+
+with st.form("feedback_form"):
+    feedback_kind = st.radio(
+        "Type",
+        FEEDBACK_KINDS,
+        horizontal=True,
+        key="feedback_kind",
+    )
+    name_column, email_column = st.columns(2)
+    with name_column:
+        feedback_name = st.text_input(
+            "Name (optional)",
+            max_chars=FEEDBACK_MAX_NAME,
+            key="feedback_name",
+        )
+    with email_column:
+        feedback_email = st.text_input(
+            "Email (optional, for a reply)",
+            max_chars=FEEDBACK_MAX_EMAIL,
+            key="feedback_email",
+        )
+    feedback_message = st.text_area(
+        "Message",
+        max_chars=FEEDBACK_MAX_MESSAGE,
+        height=150,
+        placeholder="What should be improved, changed or fixed?",
+        key="feedback_message",
+    )
+    feedback_submitted = st.form_submit_button("Send")
+
+if feedback_submitted:
+    sent_times = st.session_state.setdefault("feedback_sent_times", [])
+    now = time.time()
+
+    if len(sent_times) >= FEEDBACK_PER_SESSION:
+        st.warning(
+            "You have already sent several messages in this session. "
+            "Thank you for all the feedback!"
+        )
+    elif sent_times and now - sent_times[-1] < FEEDBACK_COOLDOWN_SECONDS:
+        st.warning("Please wait a few seconds before sending another message.")
+    else:
+        feedback_result = submit_feedback(
+            feedback_kind,
+            feedback_name,
+            feedback_email,
+            feedback_message,
+            _feedback_config(),
+        )
+
+        if feedback_result["errors"]:
+            for feedback_error in feedback_result["errors"]:
+                st.error(feedback_error)
+        elif feedback_result["ok"]:
+            sent_times.append(now)
+            if feedback_result["email_error"]:
+                print(
+                    "[feedback] saved locally but not emailed: "
+                    + feedback_result["email_error"],
+                    flush=True,
+                )
+            st.session_state["feedback_clear"] = True
+            st.session_state["feedback_thanks"] = True
+            st.rerun()
+        else:
+            print(
+                "[feedback] FAILED: " + feedback_result["email_error"],
+                flush=True,
+            )
+            st.error(
+                "Sorry, your message could not be sent right now. "
+                "Please try again later."
             )
