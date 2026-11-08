@@ -1,0 +1,25 @@
+id,category,requirement,evidence,expected_relationship,expected_satisfaction,score,high_similarity,rationale
+SAT-001,paraphrase,Troubleshoot employee login issues,Resolved user authentication and access problems,related,satisfied,0.630291,false,Equivalent troubleshooting responsibility.
+SAT-002,paraphrase,Train and onboard new employees,Taught new team members workplace procedures,related,satisfied,0.690665,false,Equivalent training activity.
+SAT-003,paraphrase,Prepare recurring operational reports,Compiled routine business performance reports,related,satisfied,0.675866,false,Equivalent reporting activity.
+SAT-004,paraphrase,Collaborate with cross-functional teams,Worked with colleagues across multiple departments,related,satisfied,0.668715,false,Equivalent collaboration responsibility.
+SAT-005,paraphrase,Create lighting for 3D scenes in Maya,Lit three-dimensional scenes using Autodesk Maya,related,satisfied,0.846681,true,Equivalent 3D lighting activity.
+SAT-006,responsibility,Administer Oracle NetSuite ERP,Used NetSuite to enter and review business records,related,not_satisfied,0.600646,false,Using the system does not establish administration responsibility.
+SAT-007,responsibility,Lead an ERP implementation,Attended meetings for an ERP implementation project,related,not_satisfied,0.805389,true,Meeting attendance does not establish leadership.
+SAT-008,responsibility,Manage a team of employees,Worked as a member of a team,related,not_satisfied,0.764863,true,Team membership does not establish people management.
+SAT-009,responsibility,Own production database administration,Submitted requests to the database administrator,related,not_satisfied,0.629064,false,Requesting assistance does not establish administration ownership.
+SAT-010,responsibility,Develop Python automation scripts,Ran Python scripts created by another developer,related,not_satisfied,0.725614,true,Running scripts does not establish that the candidate developed them.
+SAT-011,duration,At least five years of ERP administration experience,One year of ERP administration experience,related,not_satisfied,0.873444,true,The stated duration is below the minimum.
+SAT-012,duration,At least three years of payroll experience,Four years of payroll experience,related,satisfied,0.892244,true,The stated duration meets the minimum.
+SAT-013,duration,At least five years of professional SQL experience,Five years of casual SQL practice in personal projects,related,not_satisfied,0.858079,true,The evidence does not establish the required professional context.
+SAT-014,duration,At least two years of customer service experience,"Provided customer service, but no dates or duration are given",related,unclear,0.628162,false,"Relevant activity is established, but duration is unknown."
+SAT-015,proficiency,Advanced Excel proficiency,Basic Excel knowledge and simple data entry,related,not_satisfied,0.664758,false,Basic use does not establish advanced proficiency.
+SAT-016,proficiency,Advanced Python programming,Beginner-level Python syntax and simple exercises,related,not_satisfied,0.686921,false,Beginner-level evidence does not establish advanced proficiency.
+SAT-017,proficiency,Professional-level written English,Can write simple everyday messages in English,related,unclear,0.629548,false,The evidence does not adequately establish professional writing ability.
+SAT-018,credential,Hold a recognized payroll certification,Three years of payroll processing experience,related,not_satisfied,0.652178,false,Work experience does not establish possession of a credential.
+SAT-019,credential,Hold a valid occupational safety certificate,Completed workplace safety training; no certificate is identified,related,unclear,0.689929,false,"Training is relevant, but the required certificate is not established."
+SAT-020,credential,Have a bachelor's degree in computer science,Five years of software development work experience,related,not_satisfied,0.504337,false,Professional experience does not establish the required degree.
+SAT-021,tool,Professional experience administering Linux servers,Installed Linux on a personal computer and used it at home,related,not_satisfied,0.561573,false,Personal desktop use does not establish professional server administration.
+SAT-022,tool,Hands-on experience with Autodesk Maya,Created and rendered 3D scenes in Autodesk Maya,related,satisfied,0.805548,true,Direct evidence of hands-on use.
+SAT-023,scope,Independently resolve complex technical incidents,Escalated complex technical incidents to senior staff,related,not_satisfied,0.755018,true,Escalation does not establish independent resolution.
+SAT-024,unrelated,Administer enterprise network firewalls,Prepare promotional posters using Photoshop,unrelated,not_satisfied,0.336396,false,The two activities are unrelated.

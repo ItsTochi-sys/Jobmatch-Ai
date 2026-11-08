@@ -1,0 +1,60 @@
+# ---------------------------------------------------------------
+# Python / tooling
+# ---------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.streamlit/secrets.toml
+.env
+.env.*
+
+# ---------------------------------------------------------------
+# Manual backups (history belongs in git from now on)
+# ---------------------------------------------------------------
+backups/
+*.bak
+*.backup
+*.backup-*
+*.backup_*
+*.py.backup*
+*.md.backup*
+*.ps1.backup*
+*.alias-backup-*
+*-backup
+*-backup-*
+*.before*
+*.before-*
+*.before_*
+CHAT_HANDOFF.before*
+
+# ---------------------------------------------------------------
+# Personal data: real resumes and anything parsed from them
+# ---------------------------------------------------------------
+data/resumes/
+data/generated/
+data/sessions/
+data/resume_profile.json
+data/resume_analysis.json
+data/resume_extraction_quality.json
+data/resume_job_match.json
+data/updated_resume_profile.json
+data/requirement_updated_profile.json
+data/rematch_result.json
+
+# ---------------------------------------------------------------
+# Private working notes and local state
+# ---------------------------------------------------------------
+.handoff_file_state.json
+CHAT_HANDOFF*.md
+PROGRESS_LOG.md
+
+# ---------------------------------------------------------------
+# OS / editor
+# ---------------------------------------------------------------
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

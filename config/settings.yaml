@@ -1,0 +1,21 @@
+﻿app:
+  name: "JobMatch AI"
+  version: "0.1.0"
+  environment: "development"
+
+ai:
+  provider: "ollama"
+  host: "http://127.0.0.1:12000"
+  model: "qwen3:8b"
+
+files:
+  max_resume_size_mb: 10
+  allowed_resume_types:
+    - ".pdf"
+    - ".docx"
+    - ".txt"
+
+public_demo:
+  enabled: true
+  max_requests_per_session: 10
+  session_file_retention_minutes: 60

@@ -1,0 +1,338 @@
+﻿[
+  {
+    "id": "POS-01",
+    "label": "positive",
+    "left": "Ability to collaborate effectively with cross-functional teams",
+    "right": "Strong teamwork and collaboration skills"
+  },
+  {
+    "id": "POS-02",
+    "label": "positive",
+    "left": "Diagnosing and resolving hardware and software issues",
+    "right": "Troubleshooting computer problems"
+  },
+  {
+    "id": "POS-03",
+    "label": "positive",
+    "left": "Developing applications using Python",
+    "right": "Python programming experience"
+  },
+  {
+    "id": "POS-04",
+    "label": "positive",
+    "left": "Delivering excellent customer service to guests",
+    "right": "Providing a positive customer experience"
+  },
+  {
+    "id": "POS-05",
+    "label": "positive",
+    "left": "Training and onboarding new employees",
+    "right": "Teaching new team members their duties and procedures"
+  },
+  {
+    "id": "POS-06",
+    "label": "positive",
+    "left": "Maintaining accurate and consistent business records",
+    "right": "Ensuring data accuracy and integrity"
+  },
+  {
+    "id": "POS-07",
+    "label": "positive",
+    "left": "Managing competing priorities in a fast-paced environment",
+    "right": "Prioritizing multiple tasks under time pressure"
+  },
+  {
+    "id": "POS-08",
+    "label": "positive",
+    "left": "Communicating clearly with customers and coworkers",
+    "right": "Effective verbal communication with internal and external stakeholders"
+  },
+  {
+    "id": "POS-09",
+    "label": "positive",
+    "left": "Providing technical assistance to employees using business systems",
+    "right": "Supporting end users with system issues"
+  },
+  {
+    "id": "POS-10",
+    "label": "positive",
+    "left": "Creating lighting for 3D scenes in Autodesk Maya",
+    "right": "Maya 3D lighting and scene illumination"
+  },
+  {
+    "id": "POS-11",
+    "label": "positive",
+    "left": "Following workplace health and safety procedures",
+    "right": "Complying with occupational safety requirements"
+  },
+  {
+    "id": "POS-12",
+    "label": "positive",
+    "left": "Preparing regular operational reports",
+    "right": "Compiling routine business performance reports"
+  },
+  {
+    "id": "NEG-01",
+    "label": "negative",
+    "left": "Strong facilitation and public speaking skills",
+    "right": "Knowledge of Canadian payroll tax regulations"
+  },
+  {
+    "id": "NEG-02",
+    "label": "negative",
+    "left": "Python software development",
+    "right": "Operating a forklift in a warehouse"
+  },
+  {
+    "id": "NEG-03",
+    "label": "negative",
+    "left": "Lighting 3D scenes in Autodesk Maya",
+    "right": "Preparing meals in a restaurant kitchen"
+  },
+  {
+    "id": "NEG-04",
+    "label": "negative",
+    "left": "Providing customer service at a retail counter",
+    "right": "Configuring database replication across servers"
+  },
+  {
+    "id": "NEG-05",
+    "label": "negative",
+    "left": "Training new employees",
+    "right": "Conducting a corporate tax audit"
+  },
+  {
+    "id": "NEG-06",
+    "label": "negative",
+    "left": "Administering Linux servers",
+    "right": "Designing promotional posters in Photoshop"
+  },
+  {
+    "id": "NEG-07",
+    "label": "negative",
+    "left": "Managing project budgets and schedules",
+    "right": "Repairing automotive transmissions"
+  },
+  {
+    "id": "NEG-08",
+    "label": "negative",
+    "left": "Writing SQL queries for relational databases",
+    "right": "Providing first aid during a medical emergency"
+  },
+  {
+    "id": "NEG-09",
+    "label": "negative",
+    "left": "Creating 3D materials and surface shaders",
+    "right": "Processing restaurant food orders"
+  },
+  {
+    "id": "NEG-10",
+    "label": "negative",
+    "left": "Maintaining workplace safety procedures",
+    "right": "Developing machine learning algorithms"
+  },
+  {
+    "id": "NEG-11",
+    "label": "negative",
+    "left": "Operating a cash register and processing payments",
+    "right": "Administering enterprise network firewalls"
+  },
+  {
+    "id": "NEG-12",
+    "label": "negative",
+    "left": "Writing technical documentation for software",
+    "right": "Performing commercial vehicle tire replacements"
+  },
+  {
+    "id": "AMB-01",
+    "label": "ambiguous",
+    "left": "Data integrity",
+    "right": "Maintaining accurate and consistent business records"
+  },
+  {
+    "id": "AMB-02",
+    "label": "ambiguous",
+    "left": "End-user support",
+    "right": "Providing technical assistance to employees using business systems"
+  },
+  {
+    "id": "AMB-03",
+    "label": "ambiguous",
+    "left": "NetSuite administration",
+    "right": "Experience administering Oracle NetSuite ERP software"
+  },
+  {
+    "id": "AMB-04",
+    "label": "ambiguous",
+    "left": "Three to five years administering an ERP system",
+    "right": "Hands-on configuration of enterprise business applications"
+  },
+  {
+    "id": "AMB-05",
+    "label": "ambiguous",
+    "left": "Leadership experience",
+    "right": "Training and onboarding new employees"
+  },
+  {
+    "id": "AMB-06",
+    "label": "ambiguous",
+    "left": "Project management experience",
+    "right": "Coordinating tasks and tracking project deadlines"
+  },
+  {
+    "id": "AMB-07",
+    "label": "ambiguous",
+    "left": "Microsoft 365 administration",
+    "right": "Using Microsoft 365 applications for daily office work"
+  },
+  {
+    "id": "AMB-08",
+    "label": "ambiguous",
+    "left": "Professional Linux server administration",
+    "right": "Experimenting with Linux on a personal computer"
+  },
+  {
+    "id": "POS-13",
+    "label": "positive",
+    "left": "Resolving user login and account access problems",
+    "right": "Troubleshooting authentication and sign-in issues for users"
+  },
+  {
+    "id": "POS-14",
+    "label": "positive",
+    "left": "Creating and maintaining SQL queries to retrieve database records",
+    "right": "Writing SQL statements to extract data from relational databases"
+  },
+  {
+    "id": "POS-15",
+    "label": "positive",
+    "left": "Documenting technical procedures and system configurations",
+    "right": "Recording instructions and configuration details for technical systems"
+  },
+  {
+    "id": "POS-16",
+    "label": "positive",
+    "left": "Mapping existing business processes and workflows",
+    "right": "Documenting the steps and flow of current business operations"
+  },
+  {
+    "id": "POS-17",
+    "label": "positive",
+    "left": "Monitoring application performance and investigating errors",
+    "right": "Checking software health and diagnosing application failures"
+  },
+  {
+    "id": "POS-18",
+    "label": "positive",
+    "left": "Managing employee accounts and assigning access permissions",
+    "right": "Provisioning user accounts and controlling their system access"
+  },
+  {
+    "id": "POS-19",
+    "label": "positive",
+    "left": "Automating repetitive tasks with Python scripts",
+    "right": "Using Python scripting to automate recurring manual work"
+  },
+  {
+    "id": "POS-20",
+    "label": "positive",
+    "left": "Testing software changes before deploying them to production",
+    "right": "Validating application updates prior to their release into the live environment"
+  },
+  {
+    "id": "NEG-13",
+    "label": "negative",
+    "left": "Administering Oracle NetSuite in a professional environment",
+    "right": "Using Microsoft Excel to maintain personal expense spreadsheets"
+  },
+  {
+    "id": "NEG-14",
+    "label": "negative",
+    "left": "Five years of professional ERP administration experience",
+    "right": "One year of professional ERP administration experience"
+  },
+  {
+    "id": "NEG-15",
+    "label": "negative",
+    "left": "A bachelor's degree in computer science",
+    "right": "Five years of work experience without a university degree"
+  },
+  {
+    "id": "NEG-16",
+    "label": "negative",
+    "left": "Developing automated software tests",
+    "right": "Providing in-person customer service at a retail store"
+  },
+  {
+    "id": "NEG-17",
+    "label": "negative",
+    "left": "Configuring production network firewalls",
+    "right": "Designing 3D lighting setups for animation"
+  },
+  {
+    "id": "NEG-18",
+    "label": "negative",
+    "left": "Administering Linux servers in a business environment",
+    "right": "Using a Linux desktop for casual web browsing"
+  },
+  {
+    "id": "NEG-19",
+    "label": "negative",
+    "left": "Building integrations between enterprise applications",
+    "right": "Creating promotional graphics for social media"
+  },
+  {
+    "id": "NEG-20",
+    "label": "negative",
+    "left": "Professional experience configuring SuiteFlow workflows in NetSuite",
+    "right": "General familiarity with spreadsheet formulas"
+  },
+  {
+    "id": "AMB-09",
+    "label": "ambiguous",
+    "left": "Advanced Excel expertise, including complex formulas and pivot tables",
+    "right": "Using Excel to enter data and format simple spreadsheets"
+  },
+  {
+    "id": "AMB-10",
+    "label": "ambiguous",
+    "left": "Leading a team of employees and managing their performance",
+    "right": "Training new employees on daily tasks and procedures"
+  },
+  {
+    "id": "AMB-11",
+    "label": "ambiguous",
+    "left": "Owning the administration and configuration of an ERP platform",
+    "right": "Assisting an ERP administrator with routine system tasks"
+  },
+  {
+    "id": "AMB-12",
+    "label": "ambiguous",
+    "left": "Three or more years of hands-on database administration",
+    "right": "Completing database coursework and a short personal project"
+  },
+  {
+    "id": "AMB-13",
+    "label": "ambiguous",
+    "left": "Designing and implementing enterprise system integrations",
+    "right": "Monitoring existing integrations and reporting failures"
+  },
+  {
+    "id": "AMB-14",
+    "label": "ambiguous",
+    "left": "Managing project budgets, schedules, and delivery risks",
+    "right": "Tracking assigned tasks and notifying a manager about delays"
+  },
+  {
+    "id": "AMB-15",
+    "label": "ambiguous",
+    "left": "Professional administration of Microsoft 365 tenant settings",
+    "right": "Managing files, meetings, and email using Microsoft 365 apps"
+  },
+  {
+    "id": "AMB-16",
+    "label": "ambiguous",
+    "left": "Designing and maintaining automated business workflows",
+    "right": "Following existing automated workflows and escalating problems"
+  }
+]

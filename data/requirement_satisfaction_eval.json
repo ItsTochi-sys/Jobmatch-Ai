@@ -1,0 +1,218 @@
+[
+  {
+    "id": "SAT-001",
+    "category": "paraphrase",
+    "requirement": "Troubleshoot employee login issues",
+    "evidence": "Resolved user authentication and access problems",
+    "expected_relationship": "related",
+    "expected_satisfaction": "satisfied",
+    "rationale": "Equivalent troubleshooting responsibility."
+  },
+  {
+    "id": "SAT-002",
+    "category": "paraphrase",
+    "requirement": "Train and onboard new employees",
+    "evidence": "Taught new team members workplace procedures",
+    "expected_relationship": "related",
+    "expected_satisfaction": "satisfied",
+    "rationale": "Equivalent training activity."
+  },
+  {
+    "id": "SAT-003",
+    "category": "paraphrase",
+    "requirement": "Prepare recurring operational reports",
+    "evidence": "Compiled routine business performance reports",
+    "expected_relationship": "related",
+    "expected_satisfaction": "satisfied",
+    "rationale": "Equivalent reporting activity."
+  },
+  {
+    "id": "SAT-004",
+    "category": "paraphrase",
+    "requirement": "Collaborate with cross-functional teams",
+    "evidence": "Worked with colleagues across multiple departments",
+    "expected_relationship": "related",
+    "expected_satisfaction": "satisfied",
+    "rationale": "Equivalent collaboration responsibility."
+  },
+  {
+    "id": "SAT-005",
+    "category": "paraphrase",
+    "requirement": "Create lighting for 3D scenes in Maya",
+    "evidence": "Lit three-dimensional scenes using Autodesk Maya",
+    "expected_relationship": "related",
+    "expected_satisfaction": "satisfied",
+    "rationale": "Equivalent 3D lighting activity."
+  },
+  {
+    "id": "SAT-006",
+    "category": "responsibility",
+    "requirement": "Administer Oracle NetSuite ERP",
+    "evidence": "Used NetSuite to enter and review business records",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Using the system does not establish administration responsibility."
+  },
+  {
+    "id": "SAT-007",
+    "category": "responsibility",
+    "requirement": "Lead an ERP implementation",
+    "evidence": "Attended meetings for an ERP implementation project",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Meeting attendance does not establish leadership."
+  },
+  {
+    "id": "SAT-008",
+    "category": "responsibility",
+    "requirement": "Manage a team of employees",
+    "evidence": "Worked as a member of a team",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Team membership does not establish people management."
+  },
+  {
+    "id": "SAT-009",
+    "category": "responsibility",
+    "requirement": "Own production database administration",
+    "evidence": "Submitted requests to the database administrator",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Requesting assistance does not establish administration ownership."
+  },
+  {
+    "id": "SAT-010",
+    "category": "responsibility",
+    "requirement": "Develop Python automation scripts",
+    "evidence": "Ran Python scripts created by another developer",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Running scripts does not establish that the candidate developed them."
+  },
+  {
+    "id": "SAT-011",
+    "category": "duration",
+    "requirement": "At least five years of ERP administration experience",
+    "evidence": "One year of ERP administration experience",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "The stated duration is below the minimum."
+  },
+  {
+    "id": "SAT-012",
+    "category": "duration",
+    "requirement": "At least three years of payroll experience",
+    "evidence": "Four years of payroll experience",
+    "expected_relationship": "related",
+    "expected_satisfaction": "satisfied",
+    "rationale": "The stated duration meets the minimum."
+  },
+  {
+    "id": "SAT-013",
+    "category": "duration",
+    "requirement": "At least five years of professional SQL experience",
+    "evidence": "Five years of casual SQL practice in personal projects",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "The evidence does not establish the required professional context."
+  },
+  {
+    "id": "SAT-014",
+    "category": "duration",
+    "requirement": "At least two years of customer service experience",
+    "evidence": "Provided customer service, but no dates or duration are given",
+    "expected_relationship": "related",
+    "expected_satisfaction": "unclear",
+    "rationale": "Relevant activity is established, but duration is unknown."
+  },
+  {
+    "id": "SAT-015",
+    "category": "proficiency",
+    "requirement": "Advanced Excel proficiency",
+    "evidence": "Basic Excel knowledge and simple data entry",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Basic use does not establish advanced proficiency."
+  },
+  {
+    "id": "SAT-016",
+    "category": "proficiency",
+    "requirement": "Advanced Python programming",
+    "evidence": "Beginner-level Python syntax and simple exercises",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Beginner-level evidence does not establish advanced proficiency."
+  },
+  {
+    "id": "SAT-017",
+    "category": "proficiency",
+    "requirement": "Professional-level written English",
+    "evidence": "Can write simple everyday messages in English",
+    "expected_relationship": "related",
+    "expected_satisfaction": "unclear",
+    "rationale": "The evidence does not adequately establish professional writing ability."
+  },
+  {
+    "id": "SAT-018",
+    "category": "credential",
+    "requirement": "Hold a recognized payroll certification",
+    "evidence": "Three years of payroll processing experience",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Work experience does not establish possession of a credential."
+  },
+  {
+    "id": "SAT-019",
+    "category": "credential",
+    "requirement": "Hold a valid occupational safety certificate",
+    "evidence": "Completed workplace safety training; no certificate is identified",
+    "expected_relationship": "related",
+    "expected_satisfaction": "unclear",
+    "rationale": "Training is relevant, but the required certificate is not established."
+  },
+  {
+    "id": "SAT-020",
+    "category": "credential",
+    "requirement": "Have a bachelor's degree in computer science",
+    "evidence": "Five years of software development work experience",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Professional experience does not establish the required degree."
+  },
+  {
+    "id": "SAT-021",
+    "category": "tool",
+    "requirement": "Professional experience administering Linux servers",
+    "evidence": "Installed Linux on a personal computer and used it at home",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Personal desktop use does not establish professional server administration."
+  },
+  {
+    "id": "SAT-022",
+    "category": "tool",
+    "requirement": "Hands-on experience with Autodesk Maya",
+    "evidence": "Created and rendered 3D scenes in Autodesk Maya",
+    "expected_relationship": "related",
+    "expected_satisfaction": "satisfied",
+    "rationale": "Direct evidence of hands-on use."
+  },
+  {
+    "id": "SAT-023",
+    "category": "scope",
+    "requirement": "Independently resolve complex technical incidents",
+    "evidence": "Escalated complex technical incidents to senior staff",
+    "expected_relationship": "related",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "Escalation does not establish independent resolution."
+  },
+  {
+    "id": "SAT-024",
+    "category": "unrelated",
+    "requirement": "Administer enterprise network firewalls",
+    "evidence": "Prepare promotional posters using Photoshop",
+    "expected_relationship": "unrelated",
+    "expected_satisfaction": "not_satisfied",
+    "rationale": "The two activities are unrelated."
+  }
+]

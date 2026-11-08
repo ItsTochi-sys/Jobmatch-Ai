@@ -1,0 +1,57 @@
+id,label,left,right,score
+POS-01,positive,Ability to collaborate effectively with cross-functional teams,Strong teamwork and collaboration skills,0.765512
+POS-02,positive,Diagnosing and resolving hardware and software issues,Troubleshooting computer problems,0.819526
+POS-03,positive,Developing applications using Python,Python programming experience,0.775763
+POS-04,positive,Delivering excellent customer service to guests,Providing a positive customer experience,0.744296
+POS-05,positive,Training and onboarding new employees,Teaching new team members their duties and procedures,0.716982
+POS-06,positive,Maintaining accurate and consistent business records,Ensuring data accuracy and integrity,0.673929
+POS-07,positive,Managing competing priorities in a fast-paced environment,Prioritizing multiple tasks under time pressure,0.744716
+POS-08,positive,Communicating clearly with customers and coworkers,Effective verbal communication with internal and external stakeholders,0.668370
+POS-09,positive,Providing technical assistance to employees using business systems,Supporting end users with system issues,0.655537
+POS-10,positive,Creating lighting for 3D scenes in Autodesk Maya,Maya 3D lighting and scene illumination,0.885302
+POS-11,positive,Following workplace health and safety procedures,Complying with occupational safety requirements,0.724131
+POS-12,positive,Preparing regular operational reports,Compiling routine business performance reports,0.718728
+NEG-01,negative,Strong facilitation and public speaking skills,Knowledge of Canadian payroll tax regulations,0.323465
+NEG-02,negative,Python software development,Operating a forklift in a warehouse,0.460337
+NEG-03,negative,Lighting 3D scenes in Autodesk Maya,Preparing meals in a restaurant kitchen,0.415104
+NEG-04,negative,Providing customer service at a retail counter,Configuring database replication across servers,0.413869
+NEG-05,negative,Training new employees,Conducting a corporate tax audit,0.447997
+NEG-06,negative,Administering Linux servers,Designing promotional posters in Photoshop,0.342656
+NEG-07,negative,Managing project budgets and schedules,Repairing automotive transmissions,0.277716
+NEG-08,negative,Writing SQL queries for relational databases,Providing first aid during a medical emergency,0.359051
+NEG-09,negative,Creating 3D materials and surface shaders,Processing restaurant food orders,0.309125
+NEG-10,negative,Maintaining workplace safety procedures,Developing machine learning algorithms,0.305757
+NEG-11,negative,Operating a cash register and processing payments,Administering enterprise network firewalls,0.406548
+NEG-12,negative,Writing technical documentation for software,Performing commercial vehicle tire replacements,0.352852
+AMB-01,ambiguous,Data integrity,Maintaining accurate and consistent business records,0.577071
+AMB-02,ambiguous,End-user support,Providing technical assistance to employees using business systems,0.561859
+AMB-03,ambiguous,NetSuite administration,Experience administering Oracle NetSuite ERP software,0.675652
+AMB-04,ambiguous,Three to five years administering an ERP system,Hands-on configuration of enterprise business applications,0.433158
+AMB-05,ambiguous,Leadership experience,Training and onboarding new employees,0.540947
+AMB-06,ambiguous,Project management experience,Coordinating tasks and tracking project deadlines,0.553019
+AMB-07,ambiguous,Microsoft 365 administration,Using Microsoft 365 applications for daily office work,0.753728
+AMB-08,ambiguous,Professional Linux server administration,Experimenting with Linux on a personal computer,0.516465
+POS-13,positive,Resolving user login and account access problems,Troubleshooting authentication and sign-in issues for users,0.779917
+POS-14,positive,Creating and maintaining SQL queries to retrieve database records,Writing SQL statements to extract data from relational databases,0.756277
+POS-15,positive,Documenting technical procedures and system configurations,Recording instructions and configuration details for technical systems,0.851402
+POS-16,positive,Mapping existing business processes and workflows,Documenting the steps and flow of current business operations,0.742174
+POS-17,positive,Monitoring application performance and investigating errors,Checking software health and diagnosing application failures,0.787624
+POS-18,positive,Managing employee accounts and assigning access permissions,Provisioning user accounts and controlling their system access,0.736489
+POS-19,positive,Automating repetitive tasks with Python scripts,Using Python scripting to automate recurring manual work,0.848204
+POS-20,positive,Testing software changes before deploying them to production,Validating application updates prior to their release into the live environment,0.655418
+NEG-13,negative,Administering Oracle NetSuite in a professional environment,Using Microsoft Excel to maintain personal expense spreadsheets,0.489934
+NEG-14,negative,Five years of professional ERP administration experience,One year of professional ERP administration experience,0.896877
+NEG-15,negative,A bachelor's degree in computer science,Five years of work experience without a university degree,0.529238
+NEG-16,negative,Developing automated software tests,Providing in-person customer service at a retail store,0.385750
+NEG-17,negative,Configuring production network firewalls,Designing 3D lighting setups for animation,0.460898
+NEG-18,negative,Administering Linux servers in a business environment,Using a Linux desktop for casual web browsing,0.577733
+NEG-19,negative,Building integrations between enterprise applications,Creating promotional graphics for social media,0.432003
+NEG-20,negative,Professional experience configuring SuiteFlow workflows in NetSuite,General familiarity with spreadsheet formulas,0.363580
+AMB-09,ambiguous,"Advanced Excel expertise, including complex formulas and pivot tables",Using Excel to enter data and format simple spreadsheets,0.578591
+AMB-10,ambiguous,Leading a team of employees and managing their performance,Training new employees on daily tasks and procedures,0.661329
+AMB-11,ambiguous,Owning the administration and configuration of an ERP platform,Assisting an ERP administrator with routine system tasks,0.733067
+AMB-12,ambiguous,Three or more years of hands-on database administration,Completing database coursework and a short personal project,0.675095
+AMB-13,ambiguous,Designing and implementing enterprise system integrations,Monitoring existing integrations and reporting failures,0.623795
+AMB-14,ambiguous,"Managing project budgets, schedules, and delivery risks",Tracking assigned tasks and notifying a manager about delays,0.528820
+AMB-15,ambiguous,Professional administration of Microsoft 365 tenant settings,"Managing files, meetings, and email using Microsoft 365 apps",0.683876
+AMB-16,ambiguous,Designing and maintaining automated business workflows,Following existing automated workflows and escalating problems,0.684835
