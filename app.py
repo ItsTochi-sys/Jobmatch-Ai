@@ -1,4 +1,6 @@
 from pathlib import Path
+import hmac
+import os
 import tempfile
 
 import streamlit as st
@@ -36,6 +38,53 @@ st.set_page_config(
     page_icon="🎯",
     layout="wide",
 )
+
+
+# ============================================================
+# ACCESS GATE (for sharing through a tunnel)
+# ============================================================
+# The password comes from the JOBMATCH_PASSWORD environment variable
+# or `app_password` in .streamlit/secrets.toml (git-ignored). When
+# neither is set, the app stays open, as for plain local use.
+
+def _configured_password() -> str:
+    env_value = os.environ.get("JOBMATCH_PASSWORD", "").strip()
+    if env_value:
+        return env_value
+    try:
+        return str(st.secrets.get("app_password", "")).strip()
+    except Exception:
+        return ""
+
+
+def _require_password() -> None:
+    # The Desktop launcher sets JOBMATCH_LOCAL_ONLY=1 for the copy that
+    # only this PC can reach (127.0.0.1:8501). Start-PublicDemo.ps1
+    # clears it, so the shared copy always asks for the password.
+    if os.environ.get("JOBMATCH_LOCAL_ONLY", "").strip() == "1":
+        return
+
+    expected = _configured_password()
+    if not expected or st.session_state.get("access_granted"):
+        return
+
+    st.title("🎯 JobMatch AI")
+    st.caption("This demo runs on a personal computer and is password protected.")
+
+    with st.form("access_form"):
+        entered = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Enter")
+
+    if submitted:
+        if hmac.compare_digest(entered.encode("utf-8"), expected.encode("utf-8")):
+            st.session_state["access_granted"] = True
+            st.rerun()
+        st.error("Incorrect password.")
+
+    st.stop()
+
+
+_require_password()
 
 
 # ============================================================

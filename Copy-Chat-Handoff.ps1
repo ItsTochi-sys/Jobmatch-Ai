@@ -17,7 +17,7 @@ Write-Host "`nRefreshing JobMatch AI handoff..." -ForegroundColor Cyan
 # Build a fresh inventory and fingerprint of project files.
 $Excluded = @(
     ".venv", ".git", "__pycache__", ".pytest_cache",
-    "node_modules", "dist", "build"
+    "node_modules", "dist", "build", "backups"
 )
 
 $Files = @(Get-ChildItem $Project -File -Recurse -ErrorAction SilentlyContinue |
@@ -28,7 +28,9 @@ $Files = @(Get-ChildItem $Project -File -Recurse -ErrorAction SilentlyContinue |
         $Relative -notlike "CHAT_HANDOFF.md*" -and
         $Relative -notlike "PROGRESS_LOG.md*" -and
         $Relative -notlike "Copy-Chat-Handoff.ps1*" -and
-        $Relative -ne ".handoff_file_state.json"
+        $Relative -ne ".handoff_file_state.json" -and
+        $Relative -ne ".streamlit\secrets.toml" -and
+        $Relative -notmatch '(?i)(backup|\.bak$|\.before)'
     })
 
 $CurrentState = @{}
@@ -97,7 +99,9 @@ if (Test-Path (Join-Path $Project ".git")) {
     $GitLines = @(& git -C $Project status --short --branch 2>&1 |
         ForEach-Object { "$_" })
     if ($LASTEXITCODE -eq 0) {
-        $GitStatus = $GitLines -join "`n"
+        $GitLog = @(& git -C $Project log --oneline -10 2>&1 |
+            ForEach-Object { "$_" })
+        $GitStatus = ($GitLines -join "`n") + "`n`nRecent commits:`n" + ($GitLog -join "`n")
     }
     else {
         $GitStatus = "Git status command failed."
@@ -155,12 +159,12 @@ $Snapshot = @(
     "",
     "## Current development objective",
     "",
-    "The candidate-response UI and the before-and-after comparison are built and working. Current focus: keep the deterministic matcher conservative, extend regression coverage, and verify soft-skill handling on real postings. See the Session update section for details.",
+    "The app works end to end and is shared through Tailscale Funnel (https://jobmatch.tail5f2f5b.ts.net/, password protected, only while Start-PublicDemo.ps1 runs). Current focus: keep the deterministic matcher conservative and the analyzer stable. See the latest Session update section for details.",
     "",
     "## Working rules",
     "",
     "- Inspect code before modifying it.",
-    "- Back up files before changes.",
+    "- Use git commits instead of manual backup copies; check git status before and after changes.",
     "- Do not inflate scores by relaxing matcher rules.",
     "- Clearly label candidate-provided claims; do not present them as independently verified.",
     "- Run regression tests after relevant code changes and investigate failures.",
@@ -168,7 +172,7 @@ $Snapshot = @(
     "",
     "## Next development action",
     "",
-    "1) Add the side tests (test_requirement_cleanup, test_organization_anchor, test_time_management) to run_regression_tests.py. 2) Try the time_management candidate branch in the UI. 3) Real-UI check of the semantic rematch path on a job with an eligible soft skill. 4) Fix the stale cosine display. 5) Resume the Kostklip audit and investigate 1.37 vs 2.74 percent.",
+    "1) Remove short duplicate skill requirements (MS Office/M365 vs Microsoft Office 365, Superset vs Apache Superset, VMware) with a tested change. 2) Fix the '?' separator glitch in the app. 3) Check analyzer stability on the current Ollama (21 vs 19 Kostklip requirements after the Ollama restart). 4) Before any public repo: anonymize personal data in tests and add a fictional resume fixture.",
     "",
     "<!-- AUTO-SNAPSHOT-END -->"
 ) -join "`r`n"
