@@ -1,3 +1,4 @@
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -15,6 +16,13 @@ from reportlab.platypus import (
 
 
 DEFAULT_OUTPUT_DIR = Path("data/generated")
+
+# Page fill: a short resume is drawn with slightly larger text and more
+# spacing, and a slightly long one a little smaller, so it fills one page.
+# Level 0 is the original layout; the search stays within these bounds.
+MIN_FILL_LEVEL = -1.0
+MAX_FILL_LEVEL = 1.0
+FILL_SEARCH_STEPS = 10
 
 
 def _get_value(data: Any, key: str, default: Any = "") -> Any:
@@ -49,10 +57,18 @@ def _escape(text: str) -> str:
     )
 
 
-def _build_styles():
-    styles = getSampleStyleSheet()
+def _scales(level: float) -> tuple[float, float]:
+    """(font scale, spacing scale) for a fill level in [-1, 1]."""
+    if level >= 0:
+        return 1 + 0.22 * level, 1 + 1.2 * level
+    return 1 + 0.12 * level, 1 + 0.45 * level
 
-    return {
+
+def _build_styles(level: float = 0.0):
+    styles = getSampleStyleSheet()
+    font_scale, space_scale = _scales(level)
+
+    built = {
         "name": ParagraphStyle(
             "ResumeName",
             parent=styles["Normal"],
@@ -116,6 +132,16 @@ def _build_styles():
         ),
     }
 
+    line_scale = font_scale * (1 + 0.08 * (space_scale - 1))
+    for style in built.values():
+        style.fontSize *= font_scale
+        style.leading *= line_scale
+        style.spaceBefore *= space_scale
+        style.spaceAfter *= space_scale
+
+    built["_space"] = space_scale
+    return built
+
 
 def _paragraph(text: str, style) -> Paragraph:
     return Paragraph(_escape(text), style)
@@ -137,7 +163,7 @@ def _add_section(story: List[Any], title: str, styles: Dict[str, Any]) -> None:
             width="100%",
             thickness=0.6,
             spaceBefore=0,
-            spaceAfter=5,
+            spaceAfter=5 * styles["_space"],
         )
     )
 
@@ -181,10 +207,16 @@ def generate_resume_pdf(
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    styles = _build_styles()
+    level = _best_fill_level(resume)
 
-    document = SimpleDocTemplate(
-        str(output),
+    _render(resume, level, str(output))
+
+    return output
+
+
+def _make_document(target, resume: Dict[str, Any]) -> SimpleDocTemplate:
+    return SimpleDocTemplate(
+        target,
         pagesize=LETTER,
         rightMargin=0.65 * inch,
         leftMargin=0.65 * inch,
@@ -194,6 +226,37 @@ def generate_resume_pdf(
         author=_clean_text(_get_value(resume, "name", "")),
     )
 
+
+def _render(resume: Dict[str, Any], level: float, target) -> int:
+    """Draw the resume at a fill level; returns the page count."""
+    document = _make_document(target, resume)
+    document.build(_build_story(resume, _build_styles(level)))
+    return document.page
+
+
+def _best_fill_level(resume: Dict[str, Any]) -> float:
+    """
+    Largest fill level that still fits on one page. A resume too long for
+    one page even at the smallest level keeps the original layout.
+    """
+    if _render(resume, MAX_FILL_LEVEL, BytesIO()) <= 1:
+        return MAX_FILL_LEVEL
+
+    if _render(resume, MIN_FILL_LEVEL, BytesIO()) > 1:
+        return 0.0
+
+    low, high = MIN_FILL_LEVEL, MAX_FILL_LEVEL  # low fits, high does not
+    for _ in range(FILL_SEARCH_STEPS):
+        middle = (low + high) / 2
+        if _render(resume, middle, BytesIO()) <= 1:
+            low = middle
+        else:
+            high = middle
+
+    return low
+
+
+def _build_story(resume: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
     story: List[Any] = []
 
     name = _clean_text(_get_value(resume, "name", ""))
@@ -364,7 +427,7 @@ def generate_resume_pdf(
                 story.append(
                     KeepTogether(experience_block)
                 )
-                story.append(Spacer(1, 4))
+                story.append(Spacer(1, 4 * styles["_space"]))
 
     education = _as_list(
         _get_value(resume, "education", [])
@@ -493,7 +556,7 @@ def generate_resume_pdf(
                     story.append(
                         KeepTogether(block)
                     )
-                    story.append(Spacer(1, 4))
+                    story.append(Spacer(1, 4 * styles["_space"]))
             else:
                 text = _clean_text(project)
 
@@ -505,9 +568,7 @@ def generate_resume_pdf(
                         )
                     )
 
-    document.build(story)
-
-    return output
+    return story
 
 
 def generate_resume_pdf_in_default_directory(
