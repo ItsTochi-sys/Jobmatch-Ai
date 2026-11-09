@@ -42,16 +42,14 @@ Visitors must enter a password first.
 
 ## Every time you want to share it
 
-1. Make sure Ollama is running.
-2. In PowerShell, from the project folder:
-
-   ```powershell
-   .\Start-PublicDemo.ps1
-   ```
-
-3. It prints the public link, for example `https://jobmatch.tailXXXX.ts.net/`. Send that
-   link and the password.
-4. Press **Ctrl+C** or close the window to take the link offline.
+1. Double-click **Share JobMatch AI** on the Desktop (it runs `Start-PublicDemo.ps1`).
+   Right after a restart that's fine: it waits for Tailscale and Ollama to come up, and
+   clears anything left over from a session that did not stop cleanly.
+2. It starts the app, opens the link, then checks the link from the public internet
+   (every Tailscale relay address, plus the live connection the app needs). Wait for
+   **READY**; the link, for example `https://jobmatch.tailXXXX.ts.net/`, is then copied to
+   the clipboard. Send that link and the password.
+3. Press **Ctrl+C** or close the window to take the link offline.
 
 ## After changing the code
 
