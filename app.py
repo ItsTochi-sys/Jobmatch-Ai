@@ -47,6 +47,24 @@ st.set_page_config(
     layout="wide",
 )
 
+# iPhone Safari zooms in when a field with text smaller than 16px is
+# focused, and stays zoomed after the keyboard closes. Using 16px text in
+# fields on touch screens stops that zoom from starting; pinch-zoom still works.
+st.html(
+    """
+    <style>
+    @media (pointer: coarse) {
+        input, textarea, select,
+        [data-baseweb="select"] *,
+        [data-baseweb="input"] input,
+        [data-baseweb="textarea"] textarea {
+            font-size: 16px !important;
+        }
+    }
+    </style>
+    """
+)
+
 
 # ============================================================
 # PAGE HEADER WITH "ABOUT" (top right)
@@ -64,16 +82,126 @@ def _about_markdown() -> str:
         return "### About the maker\n\nThis information is not available right now."
 
 
-def render_page_header() -> None:
-    title_column, about_column = st.columns(
-        [6, 1],
+
+def render_page_header(show_feedback: bool = True) -> None:
+    with st.container(
+        horizontal=True,
         vertical_alignment="center",
-    )
-    with title_column:
-        st.title("🎯 JobMatch AI")
-    with about_column:
+        gap="small",
+    ):
+        st.title("🎯 JobMatch AI", width="stretch")
+        if show_feedback:
+            with st.popover("Feedback", icon="💬"):
+                render_feedback_form()
         with st.popover("About", icon="👤"):
             st.markdown(_about_markdown())
+
+
+# ============================================================
+# FEEDBACK & CHANGE REQUESTS (header popover)
+# ============================================================
+# Each message is saved to data/feedback/feedback.jsonl (git-ignored)
+# and emailed to the owner when [feedback] is set in
+# .streamlit/secrets.toml. Visitors never see email/config errors.
+FEEDBACK_PER_SESSION = 3
+FEEDBACK_COOLDOWN_SECONDS = 30
+FEEDBACK_FIELDS = ("feedback_name", "feedback_email", "feedback_message")
+
+
+def _feedback_config():
+    try:
+        return dict(st.secrets.get("feedback", {}))
+    except Exception:
+        return None
+
+
+
+def render_feedback_form() -> None:
+    st.markdown("**Feedback & change requests**")
+    st.caption(
+        "Found a problem, or have an idea for the site? Your message goes "
+        "straight to the maker. Name and email are optional; add an email "
+        "only if you would like a reply."
+    )
+    if st.session_state.pop("feedback_clear", False):
+        for field in FEEDBACK_FIELDS:
+            st.session_state[field] = ""
+
+    if st.session_state.pop("feedback_thanks", False):
+        st.toast("Thank you! Your message was sent.", icon="✅")
+
+    with st.form("feedback_form"):
+        feedback_kind = st.radio(
+            "Type",
+            FEEDBACK_KINDS,
+            horizontal=True,
+            key="feedback_kind",
+        )
+        name_column, email_column = st.columns(2)
+        with name_column:
+            feedback_name = st.text_input(
+                "Name (optional)",
+                max_chars=FEEDBACK_MAX_NAME,
+                key="feedback_name",
+            )
+        with email_column:
+            feedback_email = st.text_input(
+                "Email (optional, for a reply)",
+                max_chars=FEEDBACK_MAX_EMAIL,
+                key="feedback_email",
+            )
+        feedback_message = st.text_area(
+            "Message",
+            max_chars=FEEDBACK_MAX_MESSAGE,
+            height=150,
+            placeholder="What should be improved, changed or fixed?",
+            key="feedback_message",
+        )
+        feedback_submitted = st.form_submit_button("Send")
+
+    if feedback_submitted:
+        sent_times = st.session_state.setdefault("feedback_sent_times", [])
+        now = time.time()
+
+        if len(sent_times) >= FEEDBACK_PER_SESSION:
+            st.warning(
+                "You have already sent several messages in this session. "
+                "Thank you for all the feedback!"
+            )
+        elif sent_times and now - sent_times[-1] < FEEDBACK_COOLDOWN_SECONDS:
+            st.warning("Please wait a few seconds before sending another message.")
+        else:
+            feedback_result = submit_feedback(
+                feedback_kind,
+                feedback_name,
+                feedback_email,
+                feedback_message,
+                _feedback_config(),
+            )
+
+            if feedback_result["errors"]:
+                for feedback_error in feedback_result["errors"]:
+                    st.error(feedback_error)
+            elif feedback_result["ok"]:
+                sent_times.append(now)
+                if feedback_result["email_error"]:
+                    print(
+                        "[feedback] saved locally but not emailed: "
+                        + feedback_result["email_error"],
+                        flush=True,
+                    )
+                st.session_state["feedback_clear"] = True
+                st.session_state["feedback_thanks"] = True
+                st.rerun()
+            else:
+                print(
+                    "[feedback] FAILED: " + feedback_result["email_error"],
+                    flush=True,
+                )
+                st.error(
+                    "Sorry, your message could not be sent right now. "
+                    "Please try again later."
+                )
 
 
 # ============================================================
@@ -82,7 +210,6 @@ def render_page_header() -> None:
 # The password comes from the JOBMATCH_PASSWORD environment variable
 # or `app_password` in .streamlit/secrets.toml (git-ignored). When
 # neither is set, the app stays open, as for plain local use.
-
 def _configured_password() -> str:
     env_value = os.environ.get("JOBMATCH_PASSWORD", "").strip()
     if env_value:
@@ -104,7 +231,7 @@ def _require_password() -> None:
     if not expected or st.session_state.get("access_granted"):
         return
 
-    render_page_header()
+    render_page_header(show_feedback=False)
     st.caption("This demo runs on a personal computer and is password protected.")
 
     with st.form("access_form"):
@@ -118,9 +245,6 @@ def _require_password() -> None:
         st.error("Incorrect password.")
 
     st.stop()
-
-
-_require_password()
 
 
 # ============================================================
@@ -144,12 +268,6 @@ DEFAULT_STATE = {
     "resume_generation_error": "",
     "cover_letter_generation_error": "",
 }
-
-
-for key, value in DEFAULT_STATE.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
-
 
 # ============================================================
 # HELPERS
@@ -416,237 +534,161 @@ def display_match_items(
             )
 
 
-# ============================================================
-# HEADER
-# ============================================================
-
-render_page_header()
-
-st.write(
-    "Analyze a resume, analyze a job description, "
-    "and determine how well the candidate matches "
-    "the job requirements."
-)
-
 
 # ============================================================
-# RESUME UPLOAD
+# MATCHING (runs right after Analyze)
 # ============================================================
 
-st.header("1. Upload Your Resume")
-
-uploaded_resume = st.file_uploader(
-    "Choose your resume",
-    type=["pdf", "docx", "txt"],
-    help=(
-        "Supported formats: PDF, DOCX, and TXT."
-    ),
-)
-
-
-# ============================================================
-# JOB DESCRIPTION
-# ============================================================
-
-st.header("2. Paste the Job Description")
-
-job_text = st.text_area(
-    "Job description",
-    height=350,
-    placeholder=(
-        "Paste the complete job description here..."
-    ),
-)
-
-
-# ============================================================
-# ANALYZE BUTTON
-# ============================================================
-
-analyze_button = st.button(
-    "Analyze Resume & Job",
-    type="primary",
-    use_container_width=True,
-)
-
-
-if analyze_button:
-
-    clear_match_result()
-    st.session_state.candidate_updates = []
-
-    st.session_state.resume_error = ""
-    st.session_state.job_error = ""
-
-    if uploaded_resume is None:
-
-        st.session_state.resume_error = (
-            "Please upload a resume."
-        )
-
-    if not job_text.strip():
-
-        st.session_state.job_error = (
-            "Please paste a job description."
-        )
-
-    # --------------------------------------------------------
-    # PROCESS RESUME
-    # --------------------------------------------------------
-
-    if (
-        uploaded_resume is not None
-        and not st.session_state.resume_error
-    ):
-
-        temp_path = None
-
+def run_match() -> None:
         try:
 
             with st.spinner(
-                "Extracting and analyzing resume..."
+                "Matching resume against job requirements..."
             ):
 
-                temp_path = save_uploaded_file(
-                    uploaded_resume
+                # First pass: deterministic matching always runs.
+                result = match_resume_to_job(
+                    st.session_state.resume_profile,
+                    st.session_state.job_profile,
                 )
+                result_dict = result.model_dump()
 
-                resume_text = extract_resume_text(
-                    str(temp_path)
-                )
+                st.session_state.match_error = ""
+                st.session_state.semantic_pipeline_result = None
+                st.session_state.semantic_pipeline_error = ""
 
-                resume_profile = (
-                    extract_resume_profile(
-                        resume_text
-                    )
-                )
-
-                resume_quality = (
-                    analyze_extraction_quality(
-                        resume_profile,
-                        resume_text,
-                    )
-                )
-
-                st.session_state.resume_text = (
-                    resume_text
-                )
-
-                st.session_state.resume_profile = (
-                    resume_profile.model_dump()
-                )
-
-                st.session_state.resume_quality = (
-                    resume_quality
-                )
-
-        except Exception as exc:
-
-            st.session_state.resume_error = (
-                f"Resume processing failed: {exc}"
-            )
-
-        finally:
-
-            if (
-                temp_path is not None
-                and temp_path.exists()
-            ):
-
+                # Second pass: rank resume evidence automatically, then
+                # let the main matcher consider only its guarded fallback.
                 try:
-                    temp_path.unlink()
-                except OSError:
-                    pass
-
-    # --------------------------------------------------------
-    # PROCESS JOB
-    # --------------------------------------------------------
-
-    if (
-        job_text.strip()
-        and not st.session_state.job_error
-    ):
-
-        try:
-
-            with st.spinner(
-                "Analyzing job description..."
-            ):
-
-                parsed_job = (
-                    parse_job_description(
-                        job_text
+                    semantic_review = review_requirements(
+                        result_dict,
+                        st.session_state.resume_profile,
                     )
-                )
 
-                job_profile = (
-                    analyze_job_description(
-                        parsed_job["raw_text"]
+                    semantic_evidence_by_requirement = {
+                        str(item.get("requirement_id", "")): item.get(
+                            "top_evidence", []
+                        )
+                        for item in semantic_review.get("items", [])
+                        if item.get("requirement_id")
+                    }
+
+                    result = match_resume_to_job(
+                        st.session_state.resume_profile,
+                        st.session_state.job_profile,
+                        semantic_evidence_by_requirement=(
+                            semantic_evidence_by_requirement
+                        ),
                     )
-                )
+                    result_dict = result.model_dump()
 
-                st.session_state.job_profile = (
-                    job_profile.model_dump()
-                )
+                    # Keep the displayed review statuses synchronized with
+                    # the final matcher result without another embedding call.
+                    final_status_by_id = {}
+                    for status_group in (
+                        "matched", "partial", "missing", "unknown"
+                    ):
+                        for match_item in result_dict.get(status_group, []):
+                            final_status_by_id[
+                                str(match_item.get("requirement_id", ""))
+                            ] = str(match_item.get("status", status_group)).upper()
+
+                    for review_item in semantic_review.get("items", []):
+                        requirement_id = str(
+                            review_item.get("requirement_id", "")
+                        )
+                        if requirement_id in final_status_by_id:
+                            review_item["status"] = final_status_by_id[
+                                requirement_id
+                            ]
+
+                    st.session_state.semantic_pipeline_result = semantic_review
+
+                except Exception as semantic_exc:
+                    # Fail open to the original deterministic result.
+                    st.session_state.semantic_pipeline_error = (
+                        "Automatic semantic analysis was unavailable; "
+                        "the deterministic result is being used. "
+                        f"Details: {semantic_exc}"
+                    )
+
+                st.session_state.match_result = result_dict
 
         except Exception as exc:
 
-            st.session_state.job_error = (
-                f"Job processing failed: {exc}"
+            st.session_state.match_result = None
+
+            st.session_state.match_error = (
+                f"Matching failed: {exc}"
             )
 
-
 # ============================================================
-# ERRORS
+# MATCH RESULTS
 # ============================================================
 
-if st.session_state.resume_error:
+def candidate_response_relevance_warning(
+    requirement_text: str,
+    candidate_response: str,
+    evidence_text: str,
+) -> str | None:
+    """Flag obvious mismatches without deciding qualification or match status."""
+    import re
 
-    st.error(
-        st.session_state.resume_error
+    requirement = str(requirement_text or "").lower()
+    response = " ".join(
+        str(value or "").strip().lower()
+        for value in (candidate_response, evidence_text)
+    ).strip()
+
+    if not response:
+        return "No supporting details were supplied."
+
+    checks = [
+        (("payroll",), ("payroll", "pay run", "pay runs"),
+         "This requirement concerns payroll, but the supplied details do not clearly mention payroll."),
+        (("quickbooks",), ("quickbooks",),
+         "This requirement specifically names QuickBooks, but the supplied details do not mention QuickBooks."),
+        (("dayforce",), ("dayforce",),
+         "This requirement specifically names Dayforce, but the supplied details do not mention Dayforce."),
+        (("bookkeeping", "bookkeeper"), ("bookkeep", "general ledger", "journal entr", "reconciliation"),
+         "This requirement concerns bookkeeping, but the supplied details do not clearly mention bookkeeping work."),
+        (("accounts receivable", "a/r"), ("accounts receivable", "receivables", "a/r"),
+         "This requirement concerns accounts receivable, but the supplied details do not clearly mention it."),
+        (("accounts payable", "a/p"), ("accounts payable", "payables", "a/p"),
+         "This requirement concerns accounts payable, but the supplied details do not clearly mention it."),
+        (("inventory management",), ("inventory", "stock control", "stock management"),
+         "This requirement concerns inventory management, but the supplied details do not clearly mention inventory."),
+    ]
+
+    for requirement_terms, response_terms, warning in checks:
+        if any(term in requirement for term in requirement_terms):
+            if not any(term in response for term in response_terms):
+                return warning
+
+    duration_required = re.search(
+        r"\b\d+(?:\.\d+)?\s*\+?\s*years?\b",
+        requirement,
     )
-
-
-if st.session_state.job_error:
-
-    st.error(
-        st.session_state.job_error
+    duration_provided = re.search(
+        r"\b\d+(?:\.\d+)?\s*(?:\+\s*)?years?\b",
+        response,
     )
+    if duration_required and not duration_provided:
+        return (
+            "This requirement specifies a number of years, but your response "
+            "does not clearly state a duration. Add the relevant years if "
+            "you can substantiate them."
+        )
 
+    return None
 
-# ============================================================
-# SUCCESS MESSAGE
-# ============================================================
-
-if (
-    st.session_state.resume_profile is not None
-    and st.session_state.job_profile is not None
-):
-
-    st.success(
-        "Resume and job description processed successfully."
-    )
 
 
 # ============================================================
 # PARSED INFORMATION
 # ============================================================
 
-if (
-    st.session_state.resume_profile is not None
-    or st.session_state.job_profile is not None
-):
-
-    st.divider()
-
-    st.header("Parsed Information")
-
-
-# ============================================================
-# RESUME DISPLAY
-# ============================================================
-
-if st.session_state.resume_profile is not None:
+def render_parsed_resume() -> None:
 
     resume = (
         st.session_state.resume_profile
@@ -854,11 +896,8 @@ if st.session_state.resume_profile is not None:
             )
 
 
-# ============================================================
-# JOB DISPLAY
-# ============================================================
 
-if st.session_state.job_profile is not None:
+def render_parsed_job() -> None:
 
     job = (
         st.session_state.job_profile
@@ -1040,455 +1079,168 @@ if st.session_state.job_profile is not None:
             )
 
 
+
 # ============================================================
-# MATCHING
+# RESULTS: OVERVIEW
 # ============================================================
 
-if (
-    st.session_state.resume_profile is not None
-    and st.session_state.job_profile is not None
-):
+def match_verdict(score: float) -> tuple[str, str]:
+    if score >= 75:
+        return "Strong match", "green"
+    if score >= 50:
+        return "Partial match", "orange"
+    return "Weak match", "red"
 
-    st.divider()
 
-    st.header("3. Resume ↔ Job Match")
+def _as_percent(value) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
-    st.write(
-        "The match score is calculated by the deterministic "
-        "matching engine. Candidate evidence is kept separate "
-        "from the original resume."
+
+def render_overview(result, score_change) -> None:
+    summary = result.get("summary", {}) or {}
+    overall = _as_percent(summary.get("overall_match_score"))
+    required = _as_percent(summary.get("required_match_score"))
+    preferred = _as_percent(summary.get("preferred_match_score"))
+    verdict, verdict_color = match_verdict(overall)
+
+    job = st.session_state.job_profile or {}
+    job_title = str(job.get("job_title", "") or "").strip()
+    company = str(job.get("company", "") or "").strip()
+    role = " at ".join(part for part in (job_title, company) if part)
+
+    with st.container(border=True):
+        st.caption(f"Overall match · {role}" if role else "Overall match")
+        st.markdown(
+            "<div style='font-size:3.5rem;font-weight:700;line-height:1.1'>"
+            f"{overall:.0f}%</div>",
+            unsafe_allow_html=True,
+        )
+        st.badge(verdict, color=verdict_color)
+        st.markdown(
+            f"Required **{required:.0f}%** · Preferred **{preferred:.0f}%**"
+        )
+        st.caption(
+            f"✅ {summary.get('matched_count', 0)} matched · "
+            f"🟡 {summary.get('partial_count', 0)} partial · "
+            f"❌ {summary.get('missing_count', 0)} missing · "
+            f"❓ {summary.get('unknown_count', 0)} unknown"
+        )
+        if score_change and abs(score_change["overall_change"]) >= 0.5:
+            st.markdown(
+                f"With your answers: **{score_change['overall_after']:.0f}%** "
+                f"({score_change['overall_change']:+.0f} points)"
+            )
+
+    gaps = sorted(
+        list(result.get("missing", [])) + list(result.get("partial", [])),
+        key=lambda item: (
+            str(get_match_item_value(item, "importance", "")).lower()
+            != "required",
+            status_label(get_match_item_value(item, "status", "")) != "MISSING",
+        ),
     )
+    if gaps:
+        st.subheader("Biggest gaps")
+        for item in gaps[:5]:
+            icon = (
+                "❌"
+                if status_label(get_match_item_value(item, "status", ""))
+                == "MISSING"
+                else "🟡"
+            )
+            importance = str(
+                get_match_item_value(item, "importance", "")
+            ).strip()
+            suffix = f" *({importance})*" if importance else ""
+            st.markdown(
+                f"{icon} {get_match_item_value(item, 'requirement', '')}"
+                f"{suffix}"
+            )
+        st.caption(
+            "Have experience with any of these? Say so in the "
+            "**Improve** tab."
+        )
 
-    if st.button(
-        "Match Resume to Job",
-        type="primary",
-        use_container_width=True,
+    for title, key in (
+        ("Strengths", "strengths"),
+        ("Concerns", "concerns"),
+        ("Recommendations", "recommendations"),
     ):
-
-        try:
-
-            with st.spinner(
-                "Matching resume against job requirements..."
-            ):
-
-                # First pass: deterministic matching always runs.
-                result = match_resume_to_job(
-                    st.session_state.resume_profile,
-                    st.session_state.job_profile,
-                )
-                result_dict = result.model_dump()
-
-                st.session_state.match_error = ""
-                st.session_state.semantic_pipeline_result = None
-                st.session_state.semantic_pipeline_error = ""
-
-                # Second pass: rank resume evidence automatically, then
-                # let the main matcher consider only its guarded fallback.
-                try:
-                    semantic_review = review_requirements(
-                        result_dict,
-                        st.session_state.resume_profile,
-                    )
-
-                    semantic_evidence_by_requirement = {
-                        str(item.get("requirement_id", "")): item.get(
-                            "top_evidence", []
-                        )
-                        for item in semantic_review.get("items", [])
-                        if item.get("requirement_id")
-                    }
-
-                    result = match_resume_to_job(
-                        st.session_state.resume_profile,
-                        st.session_state.job_profile,
-                        semantic_evidence_by_requirement=(
-                            semantic_evidence_by_requirement
-                        ),
-                    )
-                    result_dict = result.model_dump()
-
-                    # Keep the displayed review statuses synchronized with
-                    # the final matcher result without another embedding call.
-                    final_status_by_id = {}
-                    for status_group in (
-                        "matched", "partial", "missing", "unknown"
-                    ):
-                        for match_item in result_dict.get(status_group, []):
-                            final_status_by_id[
-                                str(match_item.get("requirement_id", ""))
-                            ] = str(match_item.get("status", status_group)).upper()
-
-                    for review_item in semantic_review.get("items", []):
-                        requirement_id = str(
-                            review_item.get("requirement_id", "")
-                        )
-                        if requirement_id in final_status_by_id:
-                            review_item["status"] = final_status_by_id[
-                                requirement_id
-                            ]
-
-                    st.session_state.semantic_pipeline_result = semantic_review
-
-                except Exception as semantic_exc:
-                    # Fail open to the original deterministic result.
-                    st.session_state.semantic_pipeline_error = (
-                        "Automatic semantic analysis was unavailable; "
-                        "the deterministic result is being used. "
-                        f"Details: {semantic_exc}"
-                    )
-
-                st.session_state.match_result = result_dict
-
-        except Exception as exc:
-
-            st.session_state.match_result = None
-
-            st.session_state.match_error = (
-                f"Matching failed: {exc}"
-            )
+        entries = result.get(key, []) or []
+        if entries:
+            st.subheader(title)
+            st.markdown("\n".join(f"- {entry}" for entry in entries))
 
 
 # ============================================================
-# MATCH ERROR
+# RESULTS: REQUIREMENTS + EVIDENCE CHECK
 # ============================================================
 
-if st.session_state.match_error:
-
-    st.error(
-        st.session_state.match_error
-    )
-
-
-# ============================================================
-# MATCH RESULTS
-# ============================================================
-
-def candidate_response_relevance_warning(
-    requirement_text: str,
-    candidate_response: str,
-    evidence_text: str,
-) -> str | None:
-    """Flag obvious mismatches without deciding qualification or match status."""
-    import re
-
-    requirement = str(requirement_text or "").lower()
-    response = " ".join(
-        str(value or "").strip().lower()
-        for value in (candidate_response, evidence_text)
-    ).strip()
-
-    if not response:
-        return "No supporting details were supplied."
-
-    checks = [
-        (("payroll",), ("payroll", "pay run", "pay runs"),
-         "This requirement concerns payroll, but the supplied details do not clearly mention payroll."),
-        (("quickbooks",), ("quickbooks",),
-         "This requirement specifically names QuickBooks, but the supplied details do not mention QuickBooks."),
-        (("dayforce",), ("dayforce",),
-         "This requirement specifically names Dayforce, but the supplied details do not mention Dayforce."),
-        (("bookkeeping", "bookkeeper"), ("bookkeep", "general ledger", "journal entr", "reconciliation"),
-         "This requirement concerns bookkeeping, but the supplied details do not clearly mention bookkeeping work."),
-        (("accounts receivable", "a/r"), ("accounts receivable", "receivables", "a/r"),
-         "This requirement concerns accounts receivable, but the supplied details do not clearly mention it."),
-        (("accounts payable", "a/p"), ("accounts payable", "payables", "a/p"),
-         "This requirement concerns accounts payable, but the supplied details do not clearly mention it."),
-        (("inventory management",), ("inventory", "stock control", "stock management"),
-         "This requirement concerns inventory management, but the supplied details do not clearly mention inventory."),
-    ]
-
-    for requirement_terms, response_terms, warning in checks:
-        if any(term in requirement for term in requirement_terms):
-            if not any(term in response for term in response_terms):
-                return warning
-
-    duration_required = re.search(
-        r"\b\d+(?:\.\d+)?\s*\+?\s*years?\b",
-        requirement,
-    )
-    duration_provided = re.search(
-        r"\b\d+(?:\.\d+)?\s*(?:\+\s*)?years?\b",
-        response,
-    )
-    if duration_required and not duration_provided:
-        return (
-            "This requirement specifies a number of years, but your response "
-            "does not clearly state a duration. Add the relevant years if "
-            "you can substantiate them."
-        )
-
-    return None
-
-
-
-if st.session_state.match_result is not None:
-
-    result = (
-        st.session_state.match_result
-    )
-
-    summary = result.get(
-        "summary",
-        {},
-    )
-
-    st.divider()
-
-    st.header("Match Results")
-
-    # --------------------------------------------------------
-    # SCORE CARDS
-    # --------------------------------------------------------
-
-    score_col1, score_col2, score_col3 = (
-        st.columns(3)
-    )
-
-    with score_col1:
-
-        st.metric(
-            "Overall Match",
-            f"{summary.get('overall_match_score', 0):.2f}%",
-        )
-
-    with score_col2:
-
-        st.metric(
-            "Required Match",
-            f"{summary.get('required_match_score', 0):.2f}%",
-        )
-
-    with score_col3:
-
-        st.metric(
-            "Preferred Match",
-            f"{summary.get('preferred_match_score', 0):.2f}%",
-        )
-
-    # --------------------------------------------------------
-    # COUNTS
-    # --------------------------------------------------------
-
-    count_col1, count_col2, count_col3, count_col4 = (
-        st.columns(4)
-    )
-
-    with count_col1:
-
-        st.metric(
-            "Matched",
-            summary.get(
-                "matched_count",
-                0,
-            ),
-        )
-
-    with count_col2:
-
-        st.metric(
-            "Partial",
-            summary.get(
-                "partial_count",
-                0,
-            ),
-        )
-
-    with count_col3:
-
-        st.metric(
-            "Missing",
-            summary.get(
-                "missing_count",
-                0,
-            ),
-        )
-
-    with count_col4:
-
-        st.metric(
-            "Unknown",
-            summary.get(
-                "unknown_count",
-                0,
-            ),
-        )
-
-    # --------------------------------------------------------
-    # REQUIRED COUNTS
-    # --------------------------------------------------------
-
-    st.subheader(
-        "Required Requirement Breakdown"
-    )
-
-    required_col1, required_col2, required_col3, required_col4 = (
-        st.columns(4)
-    )
-
-    with required_col1:
-
-        st.metric(
-            "Required Matched",
-            summary.get(
-                "matched_required_count",
-                0,
-            ),
-        )
-
-    with required_col2:
-
-        st.metric(
-            "Required Partial",
-            summary.get(
-                "partial_required_count",
-                0,
-            ),
-        )
-
-    with required_col3:
-
-        st.metric(
-            "Required Missing",
-            summary.get(
-                "missing_required_count",
-                0,
-            ),
-        )
-
-    with required_col4:
-
-        st.metric(
-            "Required Unknown",
-            summary.get(
-                "unknown_required_count",
-                0,
-            ),
-        )
-
-    # --------------------------------------------------------
-    # STRENGTHS
-    # --------------------------------------------------------
-
-    strengths = result.get(
-        "strengths",
-        [],
-    )
-
-    if strengths:
-
-        st.subheader(
-            "Strengths"
-        )
-
-        for strength in strengths:
-
-            st.success(
-                strength
-            )
-
-    # --------------------------------------------------------
-    # CONCERNS
-    # --------------------------------------------------------
-
-    concerns = result.get(
-        "concerns",
-        [],
-    )
-
-    if concerns:
-
-        st.subheader(
-            "Concerns"
-        )
-
-        for concern in concerns:
-
-            st.warning(
-                concern
-            )
-
-    # --------------------------------------------------------
-    # RECOMMENDATIONS
-    # --------------------------------------------------------
-
-    recommendations = result.get(
-        "recommendations",
-        [],
-    )
-
-    if recommendations:
-
-        st.subheader(
-            "Recommendations"
-        )
-
-        for recommendation in recommendations:
-
-            st.info(
-                recommendation
-            )
-
-    # --------------------------------------------------------
-    # REQUIREMENT DETAILS
-    # --------------------------------------------------------
-
-    st.divider()
-
-    st.header(
-        "Requirement Details"
-    )
-
-    display_match_items(
-        "Matched Requirements",
-        result.get(
-            "matched",
-            [],
-        ),
-    )
-
-    display_match_items(
-        "Partial Requirements",
-        result.get(
-            "partial",
-            [],
-        ),
-    )
-
-    display_match_items(
-        "Missing Requirements",
-        result.get(
-            "missing",
-            [],
-        ),
-    )
-
-    display_match_items(
-        "Unknown Requirements",
-        result.get(
-            "unknown",
-            [],
-        ),
-    )
-
-    # --------------------------------------------------------
-    # AUTOMATIC SEMANTIC EVIDENCE REVIEW
-    # --------------------------------------------------------
-
-    st.divider()
-    st.subheader("Automatic Semantic Evidence Review")
+def render_requirements(result) -> None:
+    summary = result.get("summary", {}) or {}
     st.caption(
-        "Local embedding similarity ranks resume text that may be "
-        "relevant to each requirement. Similarity is not proof of "
-        "qualification and does not change deterministic match results."
+        "Required requirements: "
+        f"{summary.get('matched_required_count', 0)} matched · "
+        f"{summary.get('partial_required_count', 0)} partial · "
+        f"{summary.get('missing_required_count', 0)} missing · "
+        f"{summary.get('unknown_required_count', 0)} unknown"
     )
 
-    semantic_error = st.session_state.get(
-        "semantic_pipeline_error", ""
-    )
-    semantic_review = st.session_state.get(
-        "semantic_pipeline_result"
-    )
+    for title, key, icon in (
+        ("Matched", "matched", "✅"),
+        ("Partially matched", "partial", "🟡"),
+    ):
+        items = result.get(key, []) or []
+        with st.expander(f"{icon} {title} ({len(items)})"):
+            display_match_items_compact(items)
 
+    for title, key in (
+        ("Missing", "missing"),
+        ("Unknown", "unknown"),
+    ):
+        items = result.get(key, []) or []
+        display_match_items(f"{title} ({len(items)})", items)
+
+
+def display_match_items_compact(items) -> None:
+    """One short entry per requirement (expanders cannot be nested)."""
+    if not items:
+        st.caption("None")
+        return
+
+    for index, item in enumerate(items):
+        if index:
+            st.divider()
+        st.markdown(f"**{get_match_item_value(item, 'requirement', '')}**")
+
+        details = " · ".join(
+            str(value)
+            for value in (
+                get_match_item_value(item, "requirement_id", ""),
+                get_match_item_value(item, "category", ""),
+                get_match_item_value(item, "importance", ""),
+            )
+            if str(value).strip()
+        )
+        if details:
+            st.caption(details)
+
+        evidence = get_match_item_value(item, "evidence", []) or []
+        if isinstance(evidence, str):
+            evidence = [evidence]
+        if evidence:
+            st.markdown(chr(10).join(f"- {entry}" for entry in evidence))
+
+        explanation = get_match_item_value(item, "explanation", "")
+        if explanation:
+            st.caption(str(explanation))
+
+
+def render_evidence_check(result) -> None:
+    semantic_error = st.session_state.get("semantic_pipeline_error", "")
     if semantic_error:
         st.info(
             semantic_error
@@ -1496,68 +1248,11 @@ if st.session_state.match_result is not None:
             "Check that Ollama is running and the embedding model "
             "is installed."
         )
-    elif semantic_review is None:
-        st.caption(
-            "Run Match Resume to Job to generate the evidence review."
-        )
-    else:
-        st.caption(semantic_review.get("message", ""))
 
-        reviewed_items = semantic_review.get("items", [])
-
-        if not reviewed_items:
-            st.info("No requirement evidence was available to review.")
-        else:
-            for review_item in reviewed_items:
-                requirement_text = review_item.get(
-                    "requirement", "Unnamed requirement"
-                )
-                status_text = review_item.get("status", "UNKNOWN")
-                requirement_id = review_item.get("requirement_id", "")
-                title_prefix = (
-                    f"{requirement_id} — "
-                    if requirement_id
-                    else ""
-                )
-
-                with st.expander(
-                    f"{status_text}: {title_prefix}{requirement_text}",
-                    expanded=False,
-                ):
-                    importance = review_item.get("importance")
-                    if importance:
-                        st.caption(f"Importance: {importance}")
-
-                    evidence_items = review_item.get("top_evidence", [])
-                    if not evidence_items:
-                        st.caption("No resume evidence ranked.")
-
-                    for rank, evidence in enumerate(evidence_items, start=1):
-                        similarity = evidence.get("similarity", 0.0)
-                        st.markdown(
-                            f"**Evidence {rank} · Similarity "
-                            f"{similarity:.1%}**"
-                        )
-                        st.write(evidence.get("evidence", ""))
-
-                    st.caption(
-                        "Review the original resume and job requirement "
-                        "before treating this evidence as relevant. "
-                        "The score is not a match percentage."
-                    )
-
-
-    # --------------------------------------------------------
-    # --------------------------------------------------------
-    # SEMANTIC REVIEW BY REQUIREMENT
-    # --------------------------------------------------------
-
-    st.divider()
-    st.header("Semantic Review by Requirement")
-    st.write(
-        "Compare an individual job requirement with its resume evidence. "
-        "This advisory review does not change the deterministic match "
-        "status or any official match score."
+    st.caption(
+        "Pick a requirement and check how closely your resume text "
+        "relates to it. This check is advisory and does not change any "
+        "match status or score."
     )
 
     semantic_items = []
@@ -1637,25 +1332,6 @@ if st.session_state.match_result is not None:
             {},
         )
         ranked_evidence = automatic_review_item.get("top_evidence", [])
-
-        if ranked_evidence:
-            st.markdown("**Automatically ranked resume evidence:**")
-            for rank, evidence_item in enumerate(ranked_evidence, start=1):
-                try:
-                    similarity = float(
-                        evidence_item.get("similarity", 0.0)
-                    )
-                except (TypeError, ValueError):
-                    similarity = 0.0
-
-                snippet = str(
-                    evidence_item.get("evidence", "")
-                ).strip()
-                if snippet:
-                    st.write(
-                        f"{rank}. **Similarity: {similarity:.1%}** ? "
-                        f"{snippet}"
-                    )
 
         default_evidence_parts = list(original_evidence)
         for evidence_item in ranked_evidence:
@@ -1785,17 +1461,21 @@ if st.session_state.match_result is not None:
                     "remains unchanged."
                 )
 
-    # CANDIDATE REQUIREMENT RESPONSES
-    # --------------------------------------------------------
 
-    st.divider()
-    st.header("Candidate Requirement Responses")
+# ============================================================
+# RESULTS: IMPROVE MATCH (candidate answers)
+# ============================================================
+
+def render_improve(result):
+    """Returns the original-vs-updated score change, or None."""
+    score_change = None
 
     st.write(
         "For each missing or partial requirement, answer Yes or No. "
         "Choose Yes only when you have relevant experience you can "
         "honestly describe. Candidate responses are not independently "
-        "verified. The original resume-based match above remains unchanged."
+        "verified. The resume-based score on the Overview tab stays as it is; "
+        "your answers are shown as an updated score."
     )
 
     editable_items = (
@@ -1814,7 +1494,7 @@ if st.session_state.match_result is not None:
             requirement_id = str(item.get("requirement_id", "")).strip()
             requirement_text = str(item.get("requirement", "")).strip()
             label = (
-                f"{requirement_id} ? {requirement_text}"
+                f"{requirement_id} — {requirement_text}"
                 if requirement_id
                 else requirement_text
             )
@@ -1879,7 +1559,7 @@ if st.session_state.match_result is not None:
             submitted = st.form_submit_button(
                 "Save Response and Recalculate Match",
                 type="primary",
-                use_container_width=True,
+                width="stretch",
             )
 
         if submitted:
@@ -1940,7 +1620,7 @@ if st.session_state.match_result is not None:
         saved_updates = st.session_state.candidate_updates
 
         if saved_updates:
-            st.subheader("Saved Candidate-Provided Information")
+            st.subheader("Your saved answers")
             st.caption(
                 "These statements were supplied or affirmed by the "
                 "candidate; they have not been independently verified."
@@ -1991,42 +1671,30 @@ if st.session_state.match_result is not None:
                 score_change = rematch["score_change"]
                 updated_summary = rematch["after"].get("summary", {})
 
-                st.subheader("Original vs Updated Match")
+                st.subheader("Original vs updated match")
 
-                score_col1, score_col2, score_col3, score_col4 = (
-                    st.columns(4)
-                )
+                overall_column, required_column = st.columns(2)
 
-                with score_col1:
+                with overall_column:
                     st.metric(
-                        "Original Overall",
-                        f"{score_change['overall_before']:.2f}%",
+                        "Overall",
+                        f"{score_change['overall_after']:.0f}%",
+                        delta=f"{score_change['overall_change']:+.1f} points",
+                        border=True,
+                    )
+                    st.caption(
+                        f"Was {score_change['overall_before']:.0f}%"
                     )
 
-                with score_col2:
+                with required_column:
                     st.metric(
-                        "Updated Overall",
-                        f"{score_change['overall_after']:.2f}%",
-                        delta=(
-                            f"{score_change['overall_change']:+.2f} "
-                            "percentage points"
-                        ),
+                        "Required",
+                        f"{score_change['required_after']:.0f}%",
+                        delta=f"{score_change['required_change']:+.1f} points",
+                        border=True,
                     )
-
-                with score_col3:
-                    st.metric(
-                        "Original Required",
-                        f"{score_change['required_before']:.2f}%",
-                    )
-
-                with score_col4:
-                    st.metric(
-                        "Updated Required",
-                        f"{score_change['required_after']:.2f}%",
-                        delta=(
-                            f"{score_change['required_change']:+.2f} "
-                            "percentage points"
-                        ),
+                    st.caption(
+                        f"Was {score_change['required_before']:.0f}%"
                     )
 
                 st.caption(
@@ -2038,7 +1706,7 @@ if st.session_state.match_result is not None:
                 )
 
                 changes = rematch["requirement_changes"]
-                st.subheader("Requirement Status Changes")
+                st.subheader("Requirement status changes")
 
                 if changes:
                     for change in changes:
@@ -2070,21 +1738,15 @@ if st.session_state.match_result is not None:
                     f"{exc}"
                 )
 
+    return score_change
+
 
 
 # ============================================================
-
-# ============================================================
-# TAILORED DOCUMENT GENERATION
+# RESULTS: TAILORED DOCUMENTS
 # ============================================================
 
-if (
-    st.session_state.resume_profile is not None
-    and st.session_state.job_profile is not None
-    and st.session_state.match_result is not None
-):
-    st.divider()
-    st.subheader("Tailored Resume and Cover Letter")
+def render_documents() -> None:
     st.caption(
         "Documents are generated from the current resume, job description, "
         "match result, and saved candidate responses. The generators apply "
@@ -2092,13 +1754,14 @@ if (
         "not independently verified."
     )
 
-    resume_col, letter_col = st.columns(2)
+    resume_col, letter_col = st.columns(2, gap="medium")
 
-    with resume_col:
-        st.markdown("**Tailored Resume**")
+    with resume_col, st.container(border=True):
+        st.markdown("**Tailored resume**")
         if st.button(
             "Generate Tailored Resume",
             key="generate_tailored_resume_button",
+            width="stretch",
             type="primary",
         ):
             st.session_state.generated_resume_pdf = None
@@ -2157,13 +1820,15 @@ if (
                 file_name="tailored_resume.pdf",
                 mime="application/pdf",
                 key="download_tailored_resume_button",
+                width="stretch",
             )
 
-    with letter_col:
-        st.markdown("**Tailored Cover Letter**")
+    with letter_col, st.container(border=True):
+        st.markdown("**Tailored cover letter**")
         if st.button(
             "Generate Cover Letter",
             key="generate_cover_letter_button",
+            width="stretch",
             type="primary",
         ):
             st.session_state.generated_cover_letter_pdf = None
@@ -2222,112 +1887,270 @@ if (
                 file_name="tailored_cover_letter.pdf",
                 mime="application/pdf",
                 key="download_tailored_cover_letter_button",
+                width="stretch",
             )
 
 
+
 # ============================================================
-# FEEDBACK & CHANGE REQUESTS
+# MAIN FLOW
 # ============================================================
-# Each message is saved to data/feedback/feedback.jsonl (git-ignored)
-# and emailed to the owner when [feedback] is set in
-# .streamlit/secrets.toml. Visitors never see email/config errors.
 
-FEEDBACK_PER_SESSION = 3
-FEEDBACK_COOLDOWN_SECONDS = 30
-FEEDBACK_FIELDS = ("feedback_name", "feedback_email", "feedback_message")
+_require_password()
 
+for key, value in DEFAULT_STATE.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
-def _feedback_config():
-    try:
-        return dict(st.secrets.get("feedback", {}))
-    except Exception:
-        return None
+render_page_header()
 
-
-st.divider()
-st.header("Feedback & change requests")
 st.caption(
-    "Found a problem, or have an idea for the site? Your message goes "
-    "straight to the maker. Name and email are optional; add an email "
-    "only if you would like a reply."
+    "Upload a resume and paste a job description to see how well they "
+    "match, find the gaps, and get a tailored resume and cover letter."
 )
 
-if st.session_state.pop("feedback_clear", False):
-    for field in FEEDBACK_FIELDS:
-        st.session_state[field] = ""
+with st.container(border=True):
+    resume_column, job_column = st.columns(2, gap="medium")
 
-if st.session_state.pop("feedback_thanks", False):
-    st.success("Thank you! Your message was sent.")
+    with resume_column:
+        uploaded_resume = st.file_uploader(
+            "Your resume",
+            type=["pdf", "docx", "txt"],
+            help="PDF, DOCX or TXT.",
+        )
 
-with st.form("feedback_form"):
-    feedback_kind = st.radio(
-        "Type",
-        FEEDBACK_KINDS,
-        horizontal=True,
-        key="feedback_kind",
+    with job_column:
+        job_text = st.text_area(
+            "Job description",
+            height=200,
+            placeholder="Paste the full job description here...",
+        )
+
+    analyze_button = st.button(
+        "Analyze match",
+        type="primary",
+        width="stretch",
     )
-    name_column, email_column = st.columns(2)
-    with name_column:
-        feedback_name = st.text_input(
-            "Name (optional)",
-            max_chars=FEEDBACK_MAX_NAME,
-            key="feedback_name",
-        )
-    with email_column:
-        feedback_email = st.text_input(
-            "Email (optional, for a reply)",
-            max_chars=FEEDBACK_MAX_EMAIL,
-            key="feedback_email",
-        )
-    feedback_message = st.text_area(
-        "Message",
-        max_chars=FEEDBACK_MAX_MESSAGE,
-        height=150,
-        placeholder="What should be improved, changed or fixed?",
-        key="feedback_message",
-    )
-    feedback_submitted = st.form_submit_button("Send")
 
-if feedback_submitted:
-    sent_times = st.session_state.setdefault("feedback_sent_times", [])
-    now = time.time()
+if analyze_button:
 
-    if len(sent_times) >= FEEDBACK_PER_SESSION:
-        st.warning(
-            "You have already sent several messages in this session. "
-            "Thank you for all the feedback!"
-        )
-    elif sent_times and now - sent_times[-1] < FEEDBACK_COOLDOWN_SECONDS:
-        st.warning("Please wait a few seconds before sending another message.")
-    else:
-        feedback_result = submit_feedback(
-            feedback_kind,
-            feedback_name,
-            feedback_email,
-            feedback_message,
-            _feedback_config(),
+    clear_match_result()
+    st.session_state.candidate_updates = []
+
+    st.session_state.resume_error = ""
+    st.session_state.job_error = ""
+
+    if uploaded_resume is None:
+
+        st.session_state.resume_error = (
+            "Please upload a resume."
         )
 
-        if feedback_result["errors"]:
-            for feedback_error in feedback_result["errors"]:
-                st.error(feedback_error)
-        elif feedback_result["ok"]:
-            sent_times.append(now)
-            if feedback_result["email_error"]:
-                print(
-                    "[feedback] saved locally but not emailed: "
-                    + feedback_result["email_error"],
-                    flush=True,
+    if not job_text.strip():
+
+        st.session_state.job_error = (
+            "Please paste a job description."
+        )
+
+    # --------------------------------------------------------
+    # PROCESS RESUME
+    # --------------------------------------------------------
+
+    if (
+        uploaded_resume is not None
+        and not st.session_state.resume_error
+    ):
+
+        temp_path = None
+
+        try:
+
+            with st.spinner(
+                "Extracting and analyzing resume..."
+            ):
+
+                temp_path = save_uploaded_file(
+                    uploaded_resume
                 )
-            st.session_state["feedback_clear"] = True
-            st.session_state["feedback_thanks"] = True
-            st.rerun()
+
+                resume_text = extract_resume_text(
+                    str(temp_path)
+                )
+
+                resume_profile = (
+                    extract_resume_profile(
+                        resume_text
+                    )
+                )
+
+                resume_quality = (
+                    analyze_extraction_quality(
+                        resume_profile,
+                        resume_text,
+                    )
+                )
+
+                st.session_state.resume_text = (
+                    resume_text
+                )
+
+                st.session_state.resume_profile = (
+                    resume_profile.model_dump()
+                )
+
+                st.session_state.resume_quality = (
+                    resume_quality
+                )
+
+        except Exception as exc:
+
+            st.session_state.resume_error = (
+                f"Resume processing failed: {exc}"
+            )
+
+        finally:
+
+            if (
+                temp_path is not None
+                and temp_path.exists()
+            ):
+
+                try:
+                    temp_path.unlink()
+                except OSError:
+                    pass
+
+    # --------------------------------------------------------
+    # PROCESS JOB
+    # --------------------------------------------------------
+
+    if (
+        job_text.strip()
+        and not st.session_state.job_error
+    ):
+
+        try:
+
+            with st.spinner(
+                "Analyzing job description..."
+            ):
+
+                parsed_job = (
+                    parse_job_description(
+                        job_text
+                    )
+                )
+
+                job_profile = (
+                    analyze_job_description(
+                        parsed_job["raw_text"]
+                    )
+                )
+
+                st.session_state.job_profile = (
+                    job_profile.model_dump()
+                )
+
+        except Exception as exc:
+
+            st.session_state.job_error = (
+                f"Job processing failed: {exc}"
+            )
+
+
+    # Matching runs straight away; there is no separate Match button.
+    if (
+        not st.session_state.resume_error
+        and not st.session_state.job_error
+        and st.session_state.resume_profile is not None
+        and st.session_state.job_profile is not None
+    ):
+        run_match()
+
+if st.session_state.resume_error:
+
+    st.error(
+        st.session_state.resume_error
+    )
+
+
+if st.session_state.job_error:
+
+    st.error(
+        st.session_state.job_error
+    )
+
+
+if st.session_state.match_error:
+    st.error(st.session_state.match_error)
+
+
+# ============================================================
+# RESULTS
+# ============================================================
+
+if (
+    st.session_state.resume_profile is not None
+    or st.session_state.job_profile is not None
+):
+    result = st.session_state.match_result
+
+    (
+        overview_tab,
+        improve_tab,
+        documents_tab,
+        requirements_tab,
+        parsed_tab,
+    ) = st.tabs(
+        [
+            "Overview",
+            "Improve",
+            "Docs",
+            "Requirements",
+            "Parsed",
+        ],
+        key="results_tab",
+    )
+
+    no_match_message = (
+        "The match has not been calculated yet. Press **Analyze match** "
+        "to run it."
+    )
+
+    # Improve match is drawn first so the Overview can show the updated
+    # score; tab containers can be filled in any order.
+    score_change = None
+    with improve_tab:
+        if result is None:
+            st.info(no_match_message)
         else:
-            print(
-                "[feedback] FAILED: " + feedback_result["email_error"],
-                flush=True,
-            )
-            st.error(
-                "Sorry, your message could not be sent right now. "
-                "Please try again later."
-            )
+            score_change = render_improve(result)
+            st.divider()
+            st.subheader("Evidence check")
+            render_evidence_check(result)
+
+    with overview_tab:
+        if result is None:
+            st.info(no_match_message)
+        else:
+            render_overview(result, score_change)
+
+    with documents_tab:
+        if result is None:
+            st.info(no_match_message)
+        else:
+            render_documents()
+
+    with requirements_tab:
+        if result is None:
+            st.info(no_match_message)
+        else:
+            render_requirements(result)
+
+    with parsed_tab:
+        if st.session_state.resume_profile is not None:
+            render_parsed_resume()
+        if st.session_state.job_profile is not None:
+            if st.session_state.resume_profile is not None:
+                st.divider()
+            render_parsed_job()
