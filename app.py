@@ -8,6 +8,7 @@ import streamlit as st
 
 from candidate.requirement_updates import RequirementUpdate
 from candidate.workflow import apply_requirement_updates_and_rematch
+from candidate.answer_lines import clean_answer_lines, is_app_text
 
 from jobs.analyzer import analyze_job_description
 from jobs.matcher import match_resume_to_job
@@ -358,11 +359,25 @@ def _as_resume_line(text: str) -> str:
     return text
 
 
+def _all_requirement_texts() -> list:
+    texts = []
+    for result in (
+        st.session_state.match_result,
+        st.session_state.get("updated_match_result"),
+    ):
+        for group in (
+            "matched", "partial", "missing", "unknown", "personal_qualities",
+        ):
+            for item in (result or {}).get(group, []) or []:
+                texts.append(str(item.get("requirement", "")))
+    return texts
+
+
 def candidate_answer_lines() -> list:
-    """The candidate's Yes answers, in their own words (response first,
-    then each evidence line), without duplicates."""
-    lines = []
-    seen = set()
+    """The candidate's Yes answers in their own words (response first,
+    then each evidence line). The app's evidence notes, copied
+    requirement text and lines already on the resume are left out."""
+    raw = []
     for update in st.session_state.candidate_updates or []:
         if not isinstance(update, dict):
             continue
@@ -373,13 +388,14 @@ def candidate_answer_lines() -> list:
         evidence = update.get("evidence", []) or []
         if not isinstance(evidence, list):
             evidence = [evidence]
-        for value in [update.get("candidate_response", "")] + evidence:
-            line = _as_resume_line(value)
-            key = line.lower()
-            if line and key not in seen:
-                seen.add(key)
-                lines.append(line)
-    return lines
+        raw.extend([update.get("candidate_response", "")] + evidence)
+
+    kept = clean_answer_lines(
+        raw,
+        requirement_texts=_all_requirement_texts(),
+        resume_text=st.session_state.get("resume_text", "") or "",
+    )
+    return [_as_resume_line(line) for line in kept]
 
 
 def resume_additional_sections(original_resume_profile) -> list:
@@ -1754,10 +1770,30 @@ def render_improve(result):
                 if line.strip()
             ]
 
+            requirement_plain = " ".join(
+                str(selected_item.get("requirement", "")).lower().split()
+            ).rstrip(".")
+            copied_requirement = (
+                bool(response)
+                and " ".join(response.lower().split()).rstrip(".")
+                == requirement_plain
+            )
+            app_lines = [
+                line for line in [response] + evidence if is_app_text(line)
+            ]
+
             if answer_label == "Yes" and not response and not evidence:
                 st.error(
                     "For Yes, describe your experience or provide at least "
                     "one supporting evidence item. Otherwise, select No."
+                )
+            elif answer_label == "Yes" and (copied_requirement or app_lines):
+                st.error(
+                    "Please describe your experience in your own words. "
+                    "Your answer can appear on the tailored resume, so it "
+                    "should not repeat the requirement or contain the app's "
+                    "evidence notes (lines starting with \"Skill:\", "
+                    "\"Summary:\", \"Related:\" and similar)."
                 )
             else:
                 update = RequirementUpdate(

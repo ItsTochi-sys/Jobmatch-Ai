@@ -28,6 +28,7 @@ TESTS = [
     "tests.test_related_evidence",
     "tests.test_personal_qualities",
     "tests.test_one_page_resume",
+    "tests.test_answer_lines",
 ]
 
 
