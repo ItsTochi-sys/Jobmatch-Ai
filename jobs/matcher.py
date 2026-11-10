@@ -480,6 +480,61 @@ def _remove_near_duplicate_requirements(
     return kept
 
 
+# ============================================================
+# PERSONAL QUALITIES (listed, never scored)
+# ============================================================
+
+PERSONAL_QUALITY = "personal quality"
+
+_PERSONAL_QUALITY_CUES = re.compile(
+    r"\bmindset\b|\battitude\b|\bself[- ]starter\b|\bself[- ]motivated\b"
+    r"|\bmotivated\b|\bdriven\b|\beager\b|\bexcited\b|\benthusias\w*"
+    r"|\bcurio\w*|\bdesire to\b|\bwilling\w*|\bteam player\b"
+    r"|\binterpersonal\b|\bcollaborat\w*|\bindependent\w*|\bautonomous\w*"
+    r"|\bfeedback\b|\baptitude\b|\bquick(?:ly)? (?:to )?learn\w*"
+    r"|\blearn new\b|\bpriorit\w*|\bwork ethic\b|\bpositive\b|\badaptab\w*"
+    r"|\bflexib\w*|\bunder pressure\b|\battention to detail\b"
+    r"|\bdetail[- ]oriented\b|\bproactive\w*|\bsolution[- ]focused\b"
+    r"|\bpassion\w*"
+)
+
+# Anything concrete keeps an item a real requirement.
+_CONCRETE_REQUIREMENT = re.compile(
+    r"\bexperience\b|\bexperienced\b|\byears?\b|\bdegree\b|\bdiploma\b"
+    r"|\bcertif\w*|\blicen[cs]\w*|\bbachelor\w*|\bmaster'?s\b"
+)
+
+
+def _is_personal_quality(requirement: str) -> bool:
+    """True when every sentence/clause describes personality or attitude
+    and nothing concrete (experience, years, credentials, named tools)
+    is asked for.
+
+    "Demonstrated passion for crafting high-end visual content. Ability
+    to take a shot from previsualisation through final rendering" stays a
+    requirement: its second sentence asks for a concrete ability.
+    """
+
+    text = _normalize_text(requirement)
+
+    if not text or _CONCRETE_REQUIREMENT.search(text):
+        return False
+
+    if _creative_software_terms(text) or _technical_requirement_terms(text):
+        return False
+
+    parts = [
+        part.strip()
+        for part in re.split(r"(?<=[.!?;])\s+|;\s*", text)
+        if len(part.strip().split()) >= 2
+    ]
+
+    return bool(parts) and all(
+        _PERSONAL_QUALITY_CUES.search(part)
+        for part in parts
+    )
+
+
 def build_canonical_requirements(
     job_profile: Any,
 ) -> List[Dict[str, Any]]:
@@ -834,7 +889,8 @@ def build_canonical_requirements(
                     "attention_to_detail",
                     "skill",
                     "required",
-                    "Attention to detail",
+                    # The posting's own wording, not a short label.
+                    text,
                     2,
                 )
             )
@@ -880,7 +936,8 @@ def build_canonical_requirements(
                     "independent_work",
                     "skill",
                     "required",
-                    "Independent work",
+                    # The posting's own wording, not a short label.
+                    text,
                     2,
                 )
             )
@@ -1155,6 +1212,13 @@ def build_canonical_requirements(
         requirement["requirement_id"] = (
             f"REQ-{index:03d}"
         )
+
+        # Personality and attitude ("motivated self-starter", "excited to
+        # explore...") cannot be proven by a resume: listed separately,
+        # never scored.
+        if _is_personal_quality(requirement.get("requirement", "")):
+            requirement["category"] = PERSONAL_QUALITY
+            requirement["weight"] = 0
 
     return deduplicated
 
@@ -2111,7 +2175,12 @@ def _technical_requirement_terms(
 
     for term in phrase_terms:
 
-        if term in text:
+        # Whole words only: "erp" must not be found inside "interpret",
+        # "interpersonal" or "enterprise".
+        if re.search(
+            r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])",
+            text,
+        ):
             terms.append(term)
 
     return list(
@@ -4917,16 +4986,17 @@ def match_resume_to_job(
     partial: List[MatchItem] = []
     missing: List[MatchItem] = []
     unknown: List[MatchItem] = []
+    personal_qualities: List[MatchItem] = []
 
     statuses: Dict[str, str] = {}
 
-    for requirement in requirements:
+    job_context = " ".join(
+        str(item.get("requirement", ""))
+        for item in requirements
+        if isinstance(item, dict)
+    )
 
-        job_context = " ".join(
-            str(item.get("requirement", ""))
-            for item in requirements
-            if isinstance(item, dict)
-        )
+    for requirement in requirements:
 
         status, evidence, explanation = (
             _classify_requirement(
@@ -4984,7 +5054,12 @@ def match_resume_to_job(
             ),
         )
 
-        if status == "MATCHED":
+        if requirement.get("category") == PERSONAL_QUALITY:
+
+            # Listed separately; never counted or scored.
+            personal_qualities.append(item)
+
+        elif status == "MATCHED":
 
             matched.append(item)
 
@@ -5008,12 +5083,14 @@ def match_resume_to_job(
         r
         for r in requirements
         if r["importance"] == "required"
+        and r.get("category") != PERSONAL_QUALITY
     ]
 
     preferred_requirements = [
         r
         for r in requirements
         if r["importance"] == "preferred"
+        and r.get("category") != PERSONAL_QUALITY
     ]
 
     def count_status(
@@ -5219,6 +5296,8 @@ def match_resume_to_job(
         partial=partial,
         missing=missing,
         unknown=unknown,
+
+        personal_qualities=personal_qualities,
         strengths=strengths,
         concerns=concerns,
         recommendations=recommendations,

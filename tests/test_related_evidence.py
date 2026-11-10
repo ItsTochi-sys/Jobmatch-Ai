@@ -41,7 +41,7 @@ RESUME = {
 def status_of(requirement, category="skill", resume=RESUME, section="required_skills"):
     job = {"job_title": "Cinematic Artist", section: [requirement]}
     result = match_resume_to_job(resume, job).model_dump()
-    for group in ("matched", "partial", "missing", "unknown"):
+    for group in ("matched", "partial", "missing", "unknown", "personal_qualities"):
         for item in result[group]:
             return item["status"], item["evidence"], item["explanation"]
     raise AssertionError("no requirement produced")
@@ -112,7 +112,9 @@ def check_garage_living_unchanged():
     resume = json.loads((data / "resume_profile.json").read_text(encoding="utf-8"))
     job = json.loads((data / "job_profile.json").read_text(encoding="utf-8"))
     score = match_resume_to_job(resume, job).model_dump()["summary"]["overall_match_score"]
-    assert score == 30.78, score
+    # 30.78% until 2026-11-09; 28.89% since "Attention to detail" and
+    # "Independent work" are personal qualities (listed, not scored).
+    assert score == 28.89, score
 
 
 def main():

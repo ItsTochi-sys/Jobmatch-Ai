@@ -565,6 +565,13 @@ def get_match_item_value(item, key: str, default=""):
     return display_copy(value)
 
 
+def preferred_tag(item) -> str:
+    """" · Preferred" for nice-to-have items, so they are not mistaken
+    for requirements."""
+    importance = str(get_match_item_value(item, "importance", "")).lower()
+    return " · *Preferred*" if importance == "preferred" else ""
+
+
 def display_match_items(
     title: str,
     items,
@@ -605,7 +612,7 @@ def display_match_items(
         )
 
         with st.expander(
-            f"{icon} {requirement}"
+            f"{icon} {requirement}{preferred_tag(item)}"
         ):
 
             st.write(
@@ -1260,6 +1267,12 @@ def render_overview(result, score_change) -> None:
             f"🟡 {summary.get('partial_count', 0)} partial · "
             f"❌ {summary.get('missing_count', 0)} missing · "
             f"❓ {summary.get('unknown_count', 0)} unknown"
+            + (
+                f" · {len(result.get('personal_qualities', []) or [])} "
+                "personal qualities (not scored)"
+                if result.get("personal_qualities")
+                else ""
+            )
         )
         if score_change and abs(score_change["overall_change"]) >= 0.5:
             st.markdown(
@@ -1337,6 +1350,37 @@ def render_requirements(result) -> None:
         items = result.get(key, []) or []
         display_match_items(f"{title} ({len(items)})", items)
 
+    render_personal_qualities(result)
+
+
+def render_personal_qualities(result) -> None:
+    """Personality/attitude items from the posting: listed, not scored."""
+    qualities = result.get("personal_qualities", []) or []
+    if not qualities:
+        return
+
+    st.subheader(f"Personal qualities ({len(qualities)})")
+    st.caption(
+        "The posting also asks for these qualities. A resume can't really "
+        "prove them, so they are not part of the match score; show them "
+        "in your cover letter and interview."
+    )
+    icons = {"MATCHED": "\u2705", "PARTIAL": "\U0001f7e1"}
+    for item in qualities:
+        status = status_label(get_match_item_value(item, "status", ""))
+        icon = icons.get(status, "\u25ab\ufe0f")
+        requirement = get_match_item_value(item, "requirement", "")
+        evidence = get_match_item_value(item, "evidence", []) or []
+        shown = "shown on your resume" if status == "MATCHED" else (
+            "partly shown on your resume" if status == "PARTIAL"
+            else "not shown on your resume"
+        )
+        st.markdown(f"{icon} {requirement}{preferred_tag(item)}")
+        caption = shown
+        if evidence:
+            caption += " \u00b7 " + str(evidence[0])
+        st.caption(caption)
+
 
 def display_match_items_compact(items) -> None:
     """One short entry per requirement (expanders cannot be nested)."""
@@ -1347,7 +1391,10 @@ def display_match_items_compact(items) -> None:
     for index, item in enumerate(items):
         if index:
             st.divider()
-        st.markdown(f"**{get_match_item_value(item, 'requirement', '')}**")
+        st.markdown(
+            f"**{get_match_item_value(item, 'requirement', '')}**"
+            f"{preferred_tag(item)}"
+        )
 
         details = " · ".join(
             str(value)

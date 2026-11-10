@@ -41,7 +41,8 @@ def status_of(resume, text, category="skill"):
                           "importance": "required", "explicitly_required": True}],
     }
     result = match_resume_to_job(resume, job)
-    items = result.matched + result.partial + result.missing + result.unknown
+    items = (result.matched + result.partial + result.missing + result.unknown
+             + result.personal_qualities)
     return items[0].status
 
 

@@ -49,6 +49,12 @@ class JobMatchResult(BaseModel):
         default_factory=list
     )
 
+    # Personality/attitude items from the posting ("motivated
+    # self-starter"). Shown separately; never part of any score or count.
+    personal_qualities: List[MatchItem] = Field(
+        default_factory=list
+    )
+
     strengths: List[str] = Field(
         default_factory=list
     )
