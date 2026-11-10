@@ -5,6 +5,7 @@ import json
 import re
 
 from jobs.matcher_schema import JobMatchResult, MatchItem
+from resume.section_parser import additional_section_lines
 
 
 # ============================================================
@@ -1552,6 +1553,10 @@ def _flatten_original_resume(
                 "date",
             )
         )
+
+    # Sections the extractor keeps word for word ("Franchise &
+    # Community Engagement", "Awards", ...).
+    chunks.extend(additional_section_lines(profile))
 
     return " ".join(
         chunk

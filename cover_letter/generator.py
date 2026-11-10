@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from ai.qwen import ask_qwen
 from resume.generator import word_root
+from resume.section_parser import additional_section_lines
 
 
 class GeneratedCoverLetter(BaseModel):
@@ -412,6 +413,10 @@ def _build_candidate_facts(
         ),
         "languages": resume_profile.get(
             "languages",
+            [],
+        ),
+        "additional_sections": resume_profile.get(
+            "additional_sections",
             [],
         ),
         "candidate_verified_evidence": [],
@@ -1183,6 +1188,9 @@ def _build_source_fact_strings(
                         evidence
                     )
                 )
+
+    # Sections kept word for word ("Franchise & Community Engagement").
+    facts.extend(additional_section_lines(resume_profile))
 
     supported_requirements = (
         _build_supported_requirements(

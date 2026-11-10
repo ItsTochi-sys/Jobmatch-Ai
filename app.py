@@ -268,6 +268,8 @@ DEFAULT_STATE = {
     "generated_cover_letter_pdf": None,
     "resume_generation_error": "",
     "cover_letter_generation_error": "",
+    # Match recalculated with the candidate's Improve answers (or None).
+    "updated_match_result": None,
 }
 
 # ============================================================
@@ -324,6 +326,81 @@ def download_filename(kind: str) -> str:
         job_title=job.get("job_title", ""),
         kind=kind,
     )
+
+
+def documents_match_result():
+    """The match the documents are built from: the one that includes the
+    candidate's saved Improve answers when there are any."""
+    if (
+        st.session_state.candidate_updates
+        and st.session_state.updated_match_result
+    ):
+        return st.session_state.updated_match_result
+    return st.session_state.match_result
+
+
+# Not "Additional Experience": a heading ending in "Experience" is read
+# back as work history (with no employer), and the lines are lost when the
+# tailored resume is uploaded again.
+ADDITIONAL_EXPERIENCE_HEADING = "Additional Qualifications"
+
+
+def _as_resume_line(text: str) -> str:
+    """Tidy one of the candidate's own sentences for the resume."""
+    text = " ".join(str(text or "").split())
+    if not text:
+        return ""
+    text = text[:1].upper() + text[1:]
+    if not text.endswith((".", "!", "?")):
+        text += "."
+    return text
+
+
+def candidate_answer_lines() -> list:
+    """The candidate's Yes answers, in their own words (response first,
+    then each evidence line), without duplicates."""
+    lines = []
+    seen = set()
+    for update in st.session_state.candidate_updates or []:
+        if not isinstance(update, dict):
+            continue
+        if str(update.get("answer", "")).strip().lower() != "yes":
+            continue
+        if update.get("verified_by_candidate") is not True:
+            continue
+        evidence = update.get("evidence", []) or []
+        if not isinstance(evidence, list):
+            evidence = [evidence]
+        for value in [update.get("candidate_response", "")] + evidence:
+            line = _as_resume_line(value)
+            key = line.lower()
+            if line and key not in seen:
+                seen.add(key)
+                lines.append(line)
+    return lines
+
+
+def resume_additional_sections(original_resume_profile) -> list:
+    """Sections the tailored resume copies word for word: the original
+    resume's extra sections, then the candidate's own answers."""
+    sections = []
+    for section in original_resume_profile.get("additional_sections", []) or []:
+        if isinstance(section, dict) and section.get("lines"):
+            sections.append(
+                {
+                    "heading": str(section.get("heading", "")),
+                    "lines": [str(line) for line in section.get("lines", [])],
+                }
+            )
+    answer_lines = candidate_answer_lines()
+    if answer_lines:
+        sections.append(
+            {
+                "heading": ADDITIONAL_EXPERIENCE_HEADING,
+                "lines": answer_lines,
+            }
+        )
+    return sections
 
 
 def clear_generated_documents():
@@ -436,6 +513,9 @@ def build_resume_pdf_payload(generated_resume, original_resume_profile):
         "education": education,
         "certifications": generated.get("certifications", []),
         "projects": generated.get("projects", []),
+        "additional_sections": resume_additional_sections(
+            original_resume_profile
+        ),
     }
 
 
@@ -896,6 +976,16 @@ def render_parsed_resume() -> None:
                 st.write(
                     item["location"]
                 )
+
+    # Sections kept word for word (headings the extractor does not
+    # structure, e.g. "Franchise & Community Engagement").
+    for section in resume.get("additional_sections", []) or []:
+        with st.expander(
+            section.get("heading", "") or "Other",
+            expanded=True,
+        ):
+            for line in section.get("lines", []) or []:
+                st.write(f"- {line}")
 
     # --------------------------------------------------------
     # EXTRACTION QUALITY
@@ -1662,6 +1752,9 @@ def render_improve(result):
 
         saved_updates = st.session_state.candidate_updates
 
+        if not saved_updates:
+            st.session_state.updated_match_result = None
+
         if saved_updates:
             st.subheader("Your saved answers")
             st.caption(
@@ -1712,6 +1805,7 @@ def render_improve(result):
                 )
 
                 score_change = rematch["score_change"]
+                st.session_state.updated_match_result = rematch["after"]
                 updated_summary = rematch["after"].get("summary", {})
 
                 st.subheader("Original vs updated match")
@@ -1776,6 +1870,7 @@ def render_improve(result):
                     )
 
             except Exception as exc:
+                st.session_state.updated_match_result = None
                 st.error(
                     "Could not recalculate the candidate-updated match: "
                     f"{exc}"
@@ -1821,7 +1916,7 @@ def render_documents() -> None:
                         resume_profile=st.session_state.resume_profile,
                         job_profile=st.session_state.job_profile,
                         candidate_profile=candidate_profile,
-                        match_result=st.session_state.match_result,
+                        match_result=documents_match_result(),
                     )
 
                 resume_pdf_payload = build_resume_pdf_payload(
@@ -1892,7 +1987,7 @@ def render_documents() -> None:
                         resume_profile=st.session_state.resume_profile,
                         job_profile=st.session_state.job_profile,
                         candidate_profile=candidate_profile,
-                        match_result=st.session_state.match_result,
+                        match_result=documents_match_result(),
                     )
 
                 with tempfile.TemporaryDirectory(
@@ -1996,6 +2091,7 @@ if analyze_button:
     st.session_state.job_profile = None
     st.session_state.semantic_pipeline_result = None
     st.session_state.semantic_pipeline_error = ""
+    st.session_state.updated_match_result = None
 
     st.session_state.resume_error = ""
     st.session_state.job_error = ""

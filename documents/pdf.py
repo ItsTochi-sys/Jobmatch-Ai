@@ -535,13 +535,14 @@ def _build_story(resume: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
                         )
                     )
 
-                project_skills = [
+                # Skills and tools often repeat each other; list each once.
+                project_skills = list(dict.fromkeys(
                     _clean_text(value)
                     for value in (
                         skills_list + tools
                     )
                     if _clean_text(value)
-                ]
+                ))
 
                 if project_skills:
                     block.append(
@@ -568,7 +569,36 @@ def _build_story(resume: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
                         )
                     )
 
+    # Sections copied word for word from the original resume, and the
+    # candidate's own "Additional Experience" answers.
+    for section in _as_list(
+        _get_value(resume, "additional_sections", [])
+    ):
+        heading = _clean_text(_get_value(section, "heading", ""))
+        lines = [
+            _clean_text(line)
+            for line in _as_list(_get_value(section, "lines", []))
+            if _clean_text(line)
+        ]
+
+        if not heading or not lines:
+            continue
+
+        _add_section(story, heading, styles)
+
+        for line in lines:
+            if _is_entry_title(line):
+                story.append(_paragraph(line, styles["job_title"]))
+            else:
+                story.append(_bullet(line, styles["bullet"]))
+
     return story
+
+
+def _is_entry_title(line: str) -> bool:
+    """A short line without a full stop, e.g. "EA Playtest Participant &
+    Sports Gaming Enthusiast", reads as an entry title, not a bullet."""
+    return len(line.split()) <= 10 and not line.rstrip().endswith((".", "!", "?"))
 
 
 def generate_resume_pdf_in_default_directory(

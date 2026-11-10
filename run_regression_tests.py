@@ -24,6 +24,7 @@ TESTS = [
     "tests.test_review_bug_fixes",
     "tests.test_cover_letter_strictness",
     "tests.test_download_filenames",
+    "tests.test_additional_sections",
 ]
 
 

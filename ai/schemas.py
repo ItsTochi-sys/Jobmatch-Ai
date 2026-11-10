@@ -1,4 +1,4 @@
-﻿from typing import List, Optional
+from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -42,6 +42,13 @@ class Certification(BaseModel):
     date: str = ""
 
 
+class AdditionalSection(BaseModel):
+    """A resume section the extractor does not structure, kept word for
+    word (e.g. "Franchise & Community Engagement", "Awards")."""
+    heading: str = ""
+    lines: List[str] = Field(default_factory=list)
+
+
 class ResumeProfile(BaseModel):
     contact: ContactInfo = Field(default_factory=ContactInfo)
     summary: str = ""
@@ -57,3 +64,5 @@ class ResumeProfile(BaseModel):
     portfolio_links: List[str] = Field(default_factory=list)
 
     extracted_keywords: List[str] = Field(default_factory=list)
+
+    additional_sections: List[AdditionalSection] = Field(default_factory=list)

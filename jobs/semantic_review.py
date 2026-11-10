@@ -5,6 +5,8 @@ from typing import Any
 
 import ollama
 
+from resume.section_parser import additional_section_lines
+
 from jobs.semantic_similarity import (
     EMBEDDING_KEEP_ALIVE,
     EMBEDDING_TIMEOUT,
@@ -50,6 +52,7 @@ def _resume_evidence(profile: dict[str, Any]) -> list[str]:
     add(profile.get("projects", []), "Project")
     add(profile.get("certifications", []), "Certification")
     add(profile.get("languages", []), "Language")
+    add(additional_section_lines(profile, include_headings=False), "Additional")
 
     # Deduplicate while preserving order.
     return list(dict.fromkeys(snippets))

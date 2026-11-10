@@ -1,5 +1,5 @@
 import re
-from typing import Dict
+from typing import Any, Dict, List
 
 
 SECTION_ALIASES = {
@@ -240,6 +240,139 @@ def parse_resume_sections(
             cleaned_sections[name] = text
 
     return cleaned_sections
+
+
+# Sections the structured extractor does not read. They are kept word for
+# word as "additional sections" so nothing on the resume is lost.
+ADDITIONAL_SECTION_TYPES = {
+    OTHER_SECTION,
+    "awards",
+    "transferable_strengths",
+    "availability",
+}
+
+
+def _display_heading(line: str) -> str:
+    """'FRANCHISE & COMMUNITY ENGAGEMENT' -> 'Franchise & Community Engagement'."""
+    heading = re.sub(r"[:\-–—]+$", "", line.strip()).strip()
+    letters = [char for char in heading if char.isalpha()]
+    if letters and all(char.isupper() for char in letters):
+        small = {"and", "or", "of", "the", "for", "in", "at", "to", "a", "an", "with"}
+        words = []
+        for index, word in enumerate(heading.split()):
+            lower = word.lower()
+            if index and lower in small:
+                words.append(lower)
+            elif len(word) <= 2:
+                words.append(word)  # acronyms: AI, IT, UX, 3D
+            else:
+                words.append(word[:1].upper() + word[1:].lower())
+        heading = " ".join(words)
+    return heading
+
+
+# "Jaswanth Gogineni — Cinematic Artist ... Page 1 of 1" and similar
+# page footers are not resume content.
+_PAGE_FOOTER = re.compile(r"\bpage\s+\d+\s*(?:of|/)\s*\d+\b", re.IGNORECASE)
+
+
+def _join_wrapped_lines(lines: List[str]) -> List[str]:
+    """Rejoin sentences that a PDF broke across lines.
+
+    A line continues the previous one when it starts with a lowercase
+    letter ("...pipelines for rapid previsualization and" +
+    "automated asset description generation.").
+    """
+    joined: List[str] = []
+    for line in lines:
+        if joined and line[:1].islower():
+            joined[-1] = joined[-1].rstrip() + " " + line
+        else:
+            joined.append(line)
+    return joined
+
+
+def parse_additional_sections(
+    resume_text: str,
+) -> List[Dict[str, Any]]:
+    """
+    Sections with headings the extractor does not read (for example
+    "Franchise & Community Engagement" or "Awards"), in resume order:
+    [{"heading": "...", "lines": ["...", ...]}, ...]
+    """
+
+    if not resume_text or not resume_text.strip():
+        return []
+
+    sections: List[Dict[str, Any]] = []
+    current = None
+    in_header = True
+
+    for raw_line in resume_text.splitlines():
+
+        line = raw_line.strip()
+
+        if not line:
+            continue
+
+        detected = _detect_section_heading(
+            line,
+            allow_fallback=not in_header,
+        )
+
+        if detected:
+            in_header = False
+            if detected in ADDITIONAL_SECTION_TYPES:
+                current = {
+                    "heading": _display_heading(line),
+                    "lines": [],
+                }
+                sections.append(current)
+            else:
+                current = None
+            continue
+
+        if current is not None and not _PAGE_FOOTER.search(line):
+            current["lines"].append(line)
+
+    return [
+        {
+            "heading": section["heading"],
+            "lines": _join_wrapped_lines(section["lines"]),
+        }
+        for section in sections
+        if section["lines"]
+    ]
+
+
+def additional_section_lines(
+    profile: Any,
+    include_headings: bool = True,
+) -> List[str]:
+    """Every line of a profile's additional sections (dict or model)."""
+
+    if hasattr(profile, "model_dump"):
+        profile = profile.model_dump()
+
+    if not isinstance(profile, dict):
+        return []
+
+    lines: List[str] = []
+
+    for section in profile.get("additional_sections", []) or []:
+        if hasattr(section, "model_dump"):
+            section = section.model_dump()
+        if not isinstance(section, dict):
+            continue
+        heading = str(section.get("heading", "") or "").strip()
+        if include_headings and heading:
+            lines.append(heading)
+        for line in section.get("lines", []) or []:
+            text = str(line or "").strip()
+            if text:
+                lines.append(text)
+
+    return lines
 
 
 def print_resume_sections(

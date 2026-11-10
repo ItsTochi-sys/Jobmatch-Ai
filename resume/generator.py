@@ -284,6 +284,12 @@ def _build_candidate_facts(
             "projects",
             [],
         ),
+        # Sections kept word for word (e.g. "Franchise & Community
+        # Engagement"); facts the summary may draw on.
+        "additional_sections": resume_profile.get(
+            "additional_sections",
+            [],
+        ),
         "candidate_verified_evidence": [],
     }
 

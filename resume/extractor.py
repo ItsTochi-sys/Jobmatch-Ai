@@ -1,9 +1,12 @@
-﻿import json
+import json
 import re
 
 from ai.qwen import ask_qwen
 from ai.schemas import ResumeProfile
-from resume.section_parser import parse_resume_sections
+from resume.section_parser import (
+    parse_additional_sections,
+    parse_resume_sections,
+)
 
 
 SYSTEM_INSTRUCTIONS = """
@@ -981,6 +984,12 @@ def extract_resume_profile(
 
     data = _normalize_profile_data(
         data
+    )
+
+    # Sections with headings the extractor does not structure are kept
+    # word for word, so matching and the tailored resume can use them.
+    data["additional_sections"] = parse_additional_sections(
+        resume_text
     )
 
     try:
