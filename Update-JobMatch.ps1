@@ -36,21 +36,46 @@ function Finish($code) {
     exit $code
 }
 
+# Runs git without letting its warnings (for example about line endings)
+# abort the script: PowerShell 5.1 turns anything git writes to stderr
+# into an error, and this script stops on errors. Success is judged by
+# git's exit code ($LASTEXITCODE) instead; warnings are shown in gray.
+function Invoke-Git {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & git @args 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                Write-Host "  git: $_" -ForegroundColor DarkGray
+            } else {
+                "$_"
+            }
+        }
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
+# The JobMatch copies serving a port, found by their command line. (Asking
+# Windows which program owns the port can come back empty, which made this
+# script skip restarts while the copies were still running old code.)
+function Get-JobMatchCopy($port) {
+    @(Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.CommandLine -match "streamlit run app\.py" -and
+            $_.CommandLine -match "--server\.port\s+`"?$port`"?(\s|$)"
+        })
+}
+
 function Restart-Copy($port, $localOnly) {
-    $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if (-not $listener) {
+    $copies = Get-JobMatchCopy $port
+    if ($copies.Count -eq 0) {
         Write-Host "  port ${port}: not running (nothing to restart)"
         return
     }
 
-    $process = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
-    if ($process.CommandLine -notmatch "streamlit run app\.py") {
-        Write-Host "  port ${port}: used by another program; left alone" -ForegroundColor Yellow
-        return
-    }
-
-    Stop-Process -Id $listener.OwningProcess -Force
+    # The venv launcher and the Python process it starts both match.
+    $copies | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
 
     $env:JOBMATCH_LOCAL_ONLY = $(if ($localOnly) { "1" } else { $null })
@@ -78,11 +103,11 @@ function Restart-Copy($port, $localOnly) {
 # 1. What changed
 # ---------------------------------------------------------------
 Write-Step "Changes since the last commit"
-$changes = @(git status --porcelain)
+$changes = @(Invoke-Git status --porcelain)
 if ($changes.Count -eq 0) {
     Write-Host "  No code changes to commit."
 } else {
-    git status --short
+    Invoke-Git status --short
 }
 
 # ---------------------------------------------------------------
@@ -107,9 +132,9 @@ if ($changes.Count -gt 0) {
     # 3. Commit
     # -----------------------------------------------------------
     Write-Step "Saving to git"
-    git add -A
+    Invoke-Git add -A
 
-    $staged = @(git diff --cached --name-only)
+    $staged = @(Invoke-Git diff --cached --name-only)
     $blocked = $staged | Where-Object {
         $_ -match '(^|/)\.streamlit/secrets\.toml$' -or
         $_ -match '^data/(resumes|feedback|sessions|generated)/' -or
@@ -118,7 +143,7 @@ if ($changes.Count -gt 0) {
         $_ -match '^backups/'
     }
     if ($blocked) {
-        git reset -q
+        Invoke-Git reset -q
         Write-Host "  STOPPED: these private files would have been committed:" -ForegroundColor Red
         $blocked | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
         Write-Host "  Add them to .gitignore, then run this again. Nothing was committed." -ForegroundColor Red
@@ -132,21 +157,21 @@ if ($changes.Count -gt 0) {
         $Message = "Update JobMatch AI ($(Get-Date -Format 'yyyy-MM-dd HH:mm'))"
     }
 
-    git commit -q -m $Message
+    Invoke-Git commit -q -m $Message
     if ($LASTEXITCODE -ne 0) {
         Write-Host "  git commit failed." -ForegroundColor Red
         Finish 1
     }
-    Write-Host "  Committed: $(git log --oneline -1)" -ForegroundColor Green
+    Write-Host "  Committed: $(Invoke-Git log --oneline -1)" -ForegroundColor Green
 }
 
 # ---------------------------------------------------------------
 # 4. Push, when a remote exists
 # ---------------------------------------------------------------
-$remotes = @(git remote)
+$remotes = @(Invoke-Git remote)
 if ($remotes.Count -gt 0) {
     Write-Step "Pushing to $($remotes[0])"
-    git push -q $remotes[0] HEAD
+    Invoke-Git push -q $remotes[0] HEAD
     if ($LASTEXITCODE -eq 0) {
         Write-Host "  Pushed." -ForegroundColor Green
     } else {
