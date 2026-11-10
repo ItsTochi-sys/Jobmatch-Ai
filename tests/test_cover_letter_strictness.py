@@ -107,6 +107,47 @@ def check_supported_sentences_pass():
         )
 
 
+def check_word_forms_from_creative_resume():
+    """From the Cinematic Artist resume + EA job (2026-11-09)."""
+    resume = {
+        "contact": {"name": "JASWANTH GOGINENI"},
+        "summary": (
+            "Passionate sports video game enthusiast and frequent EA "
+            "playtest participant. Formally trained in Visual Effects."
+        ),
+        "skills": ["Autodesk Maya", "Lighting"],
+    }
+    job = {"job_title": "Cinematic Artist", "company": "Electronic Arts"}
+    source = generator._build_source_fact_strings(resume, None, None)
+    for sentence in (
+        "I frequently participate in EA playtests.",
+        "My formal training in Visual Effects supports my lighting work.",
+        "I bring compelling cinematic artistry to lighting in Autodesk Maya.",
+    ):
+        assert not _validate_paragraph(sentence, source, job), (
+            sentence,
+            _validate_paragraph(sentence, source, job),
+        )
+
+
+def check_signature_uses_resume_name():
+    letter = _letter([
+        "I am writing to express my interest in the Bookkeeper and "
+        "Payroll Administrator position at kostklip®.",
+        "I handled high-volume cash transactions with accuracy. "
+        "I completed daily cash reconciliations.",
+        "Thank you for considering my application.",
+    ])
+    renamed = json.loads(letter)
+    renamed["candidate_name"] = "Jas G."   # model got the name wrong
+    with patch.object(generator, "ask_qwen", return_value=json.dumps(renamed)):
+        result = generator.generate_cover_letter(
+            resume_profile=RESUME,
+            job_profile=JOB,
+        )
+    assert result.candidate_name == RESUME["contact"]["name"]
+
+
 def check_company_name_repair():
     # The model wrote the UTF-8 bytes of "®" as two characters.
     assert _fix_mojibake("kostklipÂ®") == "kostklip®"
@@ -195,6 +236,8 @@ def check_too_little_left_fails():
 def main():
     check_invented_claims_rejected()
     check_supported_sentences_pass()
+    check_word_forms_from_creative_resume()
+    check_signature_uses_resume_name()
     check_company_name_repair()
     check_repair_flow()
     check_too_little_left_fails()

@@ -1314,6 +1314,7 @@ LETTER_VOCABULARY = {
     "ongoing", "meticulous", "detail-oriented", "oriented", "transferable",
     "applicable", "relevant", "directly", "closely", "keenly", "aware",
     "strengthened", "strengthen", "information", "verified",
+    "artistry", "compelling", "engaging", "striking", "polished",
 }
 
 # "three years" and "3 years" are the same claim.
@@ -1900,6 +1901,17 @@ def generate_cover_letter(
                 ),
                 job_profile,
             )
+
+            # The signature is the resume's name, exactly as written
+            # there; the model is never trusted to copy it.
+            resume_name = str(
+                (resume_profile.get("contact") or {}).get("name", "")
+                or ""
+            ).strip()
+            if resume_name:
+                generated = generated.model_copy(
+                    update={"candidate_name": resume_name}
+                )
         except Exception as exc:
             validation_errors = [
                 f"The answer was not valid cover-letter JSON ({exc})."

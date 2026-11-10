@@ -1548,13 +1548,26 @@ WORD_FORM_ALIASES = {
 }
 
 
+# Longest endings first, so one strip reaches the shared root:
+# automate/automated/automating/automation -> "autom",
+# participant/participate/participated -> "particip",
+# frequent/frequently, formal/formally.
 _STEM_SUFFIXES = (
+    "ations",
+    "ation",
+    "ating",
+    "ated",
+    "ates",
     "ments",
     "ment",
     "ions",
     "ion",
     "ings",
     "ing",
+    "ants",
+    "ant",
+    "ate",
+    "ly",
     "ers",
     "er",
     "ed",
@@ -1582,6 +1595,9 @@ def _word_stem(token: str) -> str:
         stem = token[: -len(suffix)]
 
         if len(stem) >= 4:
+            # "management" -> "manage" -> "manag", like "managing".
+            if stem.endswith("e") and len(stem) > 4:
+                stem = stem[:-1]
             return stem
 
     return token
