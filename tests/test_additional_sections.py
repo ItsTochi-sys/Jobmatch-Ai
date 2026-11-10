@@ -157,10 +157,10 @@ def check_app_uses_answers():
     def fake_pdf(payload, output_path):
         seen["payload"] = payload
         Path(output_path).write_bytes(b"%PDF-1.4 test")
-        return Path(output_path)
+        return []
 
     with patch("resume.generator.generate_tailored_resume", side_effect=fake_generate), \
-            patch("documents.pdf.generate_resume_pdf", side_effect=fake_pdf), \
+            patch("documents.pdf.generate_one_page_resume_pdf", side_effect=fake_pdf), \
             patch("candidate.workflow.apply_requirement_updates_and_rematch",
                   return_value={
                       "after": updated_match,

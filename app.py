@@ -25,7 +25,7 @@ from resume.parser import extract_resume_text
 
 from resume.generator import generate_tailored_resume
 from cover_letter.generator import generate_cover_letter
-from documents.pdf import generate_resume_pdf
+from documents.pdf import generate_one_page_resume_pdf
 from documents.cover_letter_pdf import generate_cover_letter_pdf
 from documents.filenames import document_filename
 from feedback.service import (
@@ -265,6 +265,8 @@ DEFAULT_STATE = {
     "semantic_pipeline_error": "",
     "candidate_updates": [],
     "generated_resume_pdf": None,
+    # What had to be left out to keep the tailored resume on one page.
+    "resume_trimmed_items": [],
     "generated_cover_letter_pdf": None,
     "resume_generation_error": "",
     "cover_letter_generation_error": "",
@@ -409,6 +411,7 @@ def clear_generated_documents():
     st.session_state.generated_cover_letter_pdf = None
     st.session_state.resume_generation_error = ""
     st.session_state.cover_letter_generation_error = ""
+    st.session_state.resume_trimmed_items = []
 
 
 def build_generation_candidate_profile():
@@ -1975,7 +1978,14 @@ def render_documents() -> None:
                     prefix="jobmatch_resume_"
                 ) as temporary_directory:
                     output_path = Path(temporary_directory) / "tailored_resume.pdf"
-                    generate_resume_pdf(resume_pdf_payload, output_path)
+                    # Always one page: smaller layout first, then the
+                    # least important lines are left out (and listed).
+                    st.session_state.resume_trimmed_items = (
+                        generate_one_page_resume_pdf(
+                            resume_pdf_payload,
+                            output_path,
+                        )
+                    )
 
                     if not output_path.exists() or output_path.stat().st_size <= 0:
                         raise RuntimeError(
@@ -1994,6 +2004,14 @@ def render_documents() -> None:
             except Exception as exc:
                 st.session_state.generated_resume_pdf = None
                 st.session_state.resume_generation_error = str(exc)
+
+        trimmed_items = st.session_state.get("resume_trimmed_items") or []
+        if st.session_state.generated_resume_pdf and trimmed_items:
+            with st.expander(
+                f"Left out to fit one page ({len(trimmed_items)})"
+            ):
+                for trimmed_item in trimmed_items:
+                    st.write(f"- {md(trimmed_item)}")
 
         if st.session_state.resume_generation_error:
             st.error(

@@ -24,6 +24,12 @@ MIN_FILL_LEVEL = -1.0
 MAX_FILL_LEVEL = 1.0
 FILL_SEARCH_STEPS = 10
 
+# Every resume is one page. Below MIN_FILL_LEVEL the layout gets compact
+# (smaller text, tighter spacing and margins) down to COMPACT_FLOOR, where
+# body text is still about 7.8 pt. Only if that is not enough is content
+# trimmed (see fit_resume_to_one_page).
+COMPACT_FLOOR = -2.0
+
 
 def _get_value(data: Any, key: str, default: Any = "") -> Any:
     if isinstance(data, dict):
@@ -58,10 +64,22 @@ def _escape(text: str) -> str:
 
 
 def _scales(level: float) -> tuple[float, float]:
-    """(font scale, spacing scale) for a fill level in [-1, 1]."""
+    """(font scale, spacing scale) for a fill level in [-2, 1]."""
     if level >= 0:
         return 1 + 0.22 * level, 1 + 1.2 * level
-    return 1 + 0.12 * level, 1 + 0.45 * level
+    if level >= MIN_FILL_LEVEL:
+        return 1 + 0.12 * level, 1 + 0.45 * level
+    # Compact range: from (0.88, 0.55) at -1 to (0.82, 0.30) at -2.
+    extra = min(1.0, MIN_FILL_LEVEL - level)
+    return 0.88 - 0.06 * extra, 0.55 - 0.25 * extra
+
+
+def _margins(level: float) -> tuple[float, float]:
+    """(side, top/bottom) margins in inches; tighter in the compact range."""
+    if level >= MIN_FILL_LEVEL:
+        return 0.65, 0.55
+    extra = min(1.0, MIN_FILL_LEVEL - level)
+    return 0.65 - 0.15 * extra, 0.55 - 0.15 * extra
 
 
 def _build_styles(level: float = 0.0):
@@ -204,24 +222,39 @@ def generate_resume_pdf(
         projects
     """
 
+    generate_one_page_resume_pdf(resume, output_path)
+    return Path(output_path)
+
+
+def generate_one_page_resume_pdf(
+    resume: Dict[str, Any],
+    output_path: str | Path,
+) -> List[str]:
+    """Write a one-page PDF; returns what had to be left out (usually [])."""
+
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    level = _best_fill_level(resume)
+    fitted, level, removed = fit_resume_to_one_page(resume)
 
-    _render(resume, level, str(output))
+    _render(fitted, level, str(output))
 
-    return output
+    return removed
 
 
-def _make_document(target, resume: Dict[str, Any]) -> SimpleDocTemplate:
+def _make_document(
+    target,
+    resume: Dict[str, Any],
+    level: float = 0.0,
+) -> SimpleDocTemplate:
+    side, top = _margins(level)
     return SimpleDocTemplate(
         target,
         pagesize=LETTER,
-        rightMargin=0.65 * inch,
-        leftMargin=0.65 * inch,
-        topMargin=0.55 * inch,
-        bottomMargin=0.55 * inch,
+        rightMargin=side * inch,
+        leftMargin=side * inch,
+        topMargin=top * inch,
+        bottomMargin=top * inch,
         title="Tailored Resume",
         author=_clean_text(_get_value(resume, "name", "")),
     )
@@ -229,23 +262,23 @@ def _make_document(target, resume: Dict[str, Any]) -> SimpleDocTemplate:
 
 def _render(resume: Dict[str, Any], level: float, target) -> int:
     """Draw the resume at a fill level; returns the page count."""
-    document = _make_document(target, resume)
+    document = _make_document(target, resume, level)
     document.build(_build_story(resume, _build_styles(level)))
     return document.page
 
 
-def _best_fill_level(resume: Dict[str, Any]) -> float:
+def _best_fill_level(resume: Dict[str, Any]) -> float | None:
     """
-    Largest fill level that still fits on one page. A resume too long for
-    one page even at the smallest level keeps the original layout.
+    Largest fill level that fits on one page, or None when the resume does
+    not fit even at COMPACT_FLOOR.
     """
     if _render(resume, MAX_FILL_LEVEL, BytesIO()) <= 1:
         return MAX_FILL_LEVEL
 
-    if _render(resume, MIN_FILL_LEVEL, BytesIO()) > 1:
-        return 0.0
+    if _render(resume, COMPACT_FLOOR, BytesIO()) > 1:
+        return None
 
-    low, high = MIN_FILL_LEVEL, MAX_FILL_LEVEL  # low fits, high does not
+    low, high = COMPACT_FLOOR, MAX_FILL_LEVEL  # low fits, high does not
     for _ in range(FILL_SEARCH_STEPS):
         middle = (low + high) / 2
         if _render(resume, middle, BytesIO()) <= 1:
@@ -254,6 +287,175 @@ def _best_fill_level(resume: Dict[str, Any]) -> float:
             high = middle
 
     return low
+
+
+# ------------------------------------------------------------------
+# Trimming (only when even the compact layout needs a second page)
+# ------------------------------------------------------------------
+# Least important content goes first. Each step removes one item and
+# returns a description of it, or None when it has nothing to remove.
+# Text is only ever removed, never rewritten.
+
+ANSWERS_HEADING = "Additional Qualifications"
+
+
+def _copy(resume: Dict[str, Any]) -> Dict[str, Any]:
+    import copy
+    return copy.deepcopy(dict(resume))
+
+
+def _trim_extra_section_line(resume, answers: bool, minimum: int):
+    """Last line of the longest copied section (or of the answers section)
+    that still has more than `minimum` lines."""
+    sections = [
+        section
+        for section in _as_list(resume.get("additional_sections", []))
+        if isinstance(section, dict)
+        and (section.get("heading") == ANSWERS_HEADING) == answers
+        and len(_as_list(section.get("lines", []))) > minimum
+    ]
+    if not sections:
+        return None
+    section = max(sections, key=lambda item: len(_as_list(item.get("lines", []))))
+    lines = _as_list(section.get("lines", []))
+    removed = lines.pop()
+    section["lines"] = lines
+    if not lines:
+        resume["additional_sections"] = [
+            item for item in _as_list(resume.get("additional_sections", []))
+            if item is not section
+        ]
+    return f'{section.get("heading", "Section")}: "{_clean_text(removed)}"'
+
+
+def _trim_last_project(resume, minimum: int):
+    projects = _as_list(resume.get("projects", []))
+    if len(projects) > minimum:
+        removed = projects.pop()
+        resume["projects"] = projects
+        name = _get_value(removed, "name", "") if isinstance(removed, dict) else removed
+        return f'Project: "{_clean_text(name)}"'
+    return None
+
+
+def _trim_job_bullet(resume, minimum: int):
+    """Last bullet of the job with the most bullets above `minimum`."""
+    candidates = []
+    for job in _as_list(resume.get("experience", [])):
+        if not isinstance(job, dict):
+            continue
+        count = len(_as_list(job.get("responsibilities", []))) + len(
+            _as_list(job.get("achievements", []))
+        )
+        if count > minimum:
+            candidates.append((count, job))
+    if not candidates:
+        return None
+    # Ties go to the later (usually older) job.
+    best = max(count for count, _ in candidates)
+    job = [job for count, job in candidates if count == best][-1]
+    for field in ("achievements", "responsibilities"):
+        values = _as_list(job.get(field, []))
+        if values:
+            removed = values.pop()
+            job[field] = values
+            title = _clean_text(job.get("title", "") or job.get("job_title", ""))
+            return f'{title or "Experience"}: "{_clean_text(removed)}"'
+    return None
+
+
+def _trim_skill(resume, minimum: int):
+    skills = _as_list(resume.get("skills", []))
+    if len(skills) > minimum:
+        removed = skills.pop()
+        resume["skills"] = skills
+        return f'Skill: "{_clean_text(removed)}"'
+    return None
+
+
+def _trim_education_detail(resume):
+    for item in reversed(_as_list(resume.get("education", []))):
+        if isinstance(item, dict) and _as_list(item.get("details", [])):
+            details = _as_list(item.get("details", []))
+            removed = details.pop()
+            item["details"] = details
+            return f'Education detail: "{_clean_text(removed)}"'
+    return None
+
+
+def _trim_summary_sentence(resume):
+    import re
+    key = "professional_summary" if resume.get("professional_summary") else "summary"
+    sentences = [
+        part for part in re.split(r"(?<=[.!?])\s+", _clean_text(resume.get(key, ""))) if part
+    ]
+    if len(sentences) > 2:
+        removed = sentences.pop()
+        resume[key] = " ".join(sentences)
+        return f'Summary sentence: "{removed}"'
+    return None
+
+
+# Stages, least harmful first. Within a stage, steps take turns, so long
+# lists are shortened evenly instead of one section disappearing while
+# another keeps everything.
+_TRIM_STAGES = (
+    (lambda r: _trim_job_bullet(r, 6), lambda r: _trim_skill(r, 20)),
+    (lambda r: _trim_extra_section_line(r, answers=False, minimum=3),
+     lambda r: _trim_last_project(r, 2)),
+    (lambda r: _trim_job_bullet(r, 4),),
+    (lambda r: _trim_extra_section_line(r, answers=False, minimum=1),
+     lambda r: _trim_last_project(r, 1)),
+    (lambda r: _trim_job_bullet(r, 2), lambda r: _trim_skill(r, 12),
+     _trim_education_detail),
+    (lambda r: _trim_extra_section_line(r, answers=False, minimum=0),),
+    (lambda r: _trim_extra_section_line(r, answers=True, minimum=1),),
+    (lambda r: _trim_job_bullet(r, 1),),
+    (_trim_summary_sentence,),
+)
+
+
+def _next_trim(resume) -> str | None:
+    """Remove one item from the first stage that still has something."""
+    for stage in _TRIM_STAGES:
+        turn = resume.setdefault("_trim_turn", {}).get(id(stage), 0)
+        for offset in range(len(stage)):
+            step = stage[(turn + offset) % len(stage)]
+            removed = step(resume)
+            if removed:
+                resume["_trim_turn"][id(stage)] = turn + offset + 1
+                return removed
+    return None
+
+
+MAX_TRIMS = 200
+
+
+def fit_resume_to_one_page(
+    resume: Dict[str, Any],
+) -> tuple[Dict[str, Any], float, List[str]]:
+    """(resume that fits one page, fill level, descriptions of removed items)."""
+
+    level = _best_fill_level(resume)
+    if level is not None:
+        return resume, level, []
+
+    trimmed = _copy(resume)
+    removed: List[str] = []
+
+    for _ in range(MAX_TRIMS):
+        step_removed = _next_trim(trimmed)
+        if not step_removed:
+            break   # nothing left that may be trimmed
+        removed.append(step_removed)
+        if _render(trimmed, COMPACT_FLOOR, BytesIO()) <= 1:
+            trimmed.pop("_trim_turn", None)
+            level = _best_fill_level(trimmed)
+            return trimmed, (COMPACT_FLOOR if level is None else level), removed
+
+    # Should not happen for a real resume: draw at the floor anyway.
+    trimmed.pop("_trim_turn", None)
+    return trimmed, COMPACT_FLOOR, removed
 
 
 def _build_story(resume: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
