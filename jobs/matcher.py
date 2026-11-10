@@ -600,23 +600,9 @@ def build_canonical_requirements(
         ):
             quickbooks_years = years
 
-    # --------------------------------------------------------
-    # QuickBooks historical fallback
-    # --------------------------------------------------------
-
-    keyword_text = " ".join(
-        str(k)
-        for k in (
-            profile.get("keywords", []) or []
-        )
-    )
-
-    if (
-        quickbooks_years is None
-        and "quickbooks online"
-        in _normalize_text(keyword_text)
-    ):
-        quickbooks_years = 3
+    # A QuickBooks duration requirement exists only when the job text
+    # states the years. (An old fallback invented "3+ years" whenever
+    # "QuickBooks Online" appeared among the keywords.)
 
     # --------------------------------------------------------
     # REQUIRED EXPERIENCE — historical mappings

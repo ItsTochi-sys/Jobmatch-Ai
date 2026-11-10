@@ -14,7 +14,7 @@ from jobs.semantic_similarity import (
 
 OLLAMA_HOST = os.getenv(
     "JOBMATCH_OLLAMA_HOST",
-    "http://localhost:12000",
+    "http://127.0.0.1:12000",
 )
 EMBEDDING_MODEL = os.getenv(
     "JOBMATCH_EMBEDDING_MODEL",

@@ -1,24 +1,16 @@
 import json
 import re
 
-from ollama import Client
+from ai.qwen import (
+    MODEL,
+    client,
+    model_options,
+)
 from jobs.schema import JobProfile
 
 
-OLLAMA_HOST = "http://127.0.0.1:12000"
-MODEL = "qwen3:8b"
-
-# Guardrails against runaway generation. Without num_predict, Ollama
-# keeps generating through "context shift" when the model falls into a
-# repetition loop, so one call can run for many minutes.
-NUM_CTX = 8192          # prompt (~1.9k tokens) + full JSON answer fit
-NUM_PREDICT = 4096      # hard cap on output tokens per call
-REQUEST_TIMEOUT_S = 180 # client-side safety net (seconds)
-
-client = Client(
-    host=OLLAMA_HOST,
-    timeout=REQUEST_TIMEOUT_S,
-)
+# Model host, context size, output cap and timeout are shared with the
+# rest of the app (ai/qwen.py); see there for why they must match.
 
 
 SYSTEM_INSTRUCTIONS = """
@@ -79,12 +71,7 @@ def ask_qwen(
                 "content": prompt,
             },
         ],
-        "options": {
-            "temperature": 0,
-            "seed": 42,
-            "num_ctx": NUM_CTX,
-            "num_predict": NUM_PREDICT,
-        },
+        "options": model_options(0.0, seed=42),
     }
 
     if force_json:

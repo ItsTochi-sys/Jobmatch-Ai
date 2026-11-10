@@ -273,6 +273,26 @@ DEFAULT_STATE = {
 # HELPERS
 # ============================================================
 
+def md(value) -> str:
+    """Make resume/job text safe to show with st.write / st.markdown.
+
+    Streamlit treats text between two "$" signs as a math formula, so a
+    salary line like "$60,000 - $70,000" would render as garbled math.
+    """
+    return str(value if value is not None else "").replace("$", "\\$")
+
+
+def display_copy(value):
+    """Copy of a resume/job/match structure with every string md()-escaped."""
+    if isinstance(value, str):
+        return md(value)
+    if isinstance(value, list):
+        return [display_copy(item) for item in value]
+    if isinstance(value, dict):
+        return {key: display_copy(item) for key, item in value.items()}
+    return value
+
+
 def save_uploaded_file(uploaded_file) -> Path:
     """
     Save a Streamlit UploadedFile to a temporary file.
@@ -438,16 +458,19 @@ def get_match_item_value(item, key: str, default=""):
     """
 
     if isinstance(item, dict):
-        return item.get(
+        value = item.get(
+            key,
+            default,
+        )
+    else:
+        value = getattr(
+            item,
             key,
             default,
         )
 
-    return getattr(
-        item,
-        key,
-        default,
-    )
+    # Display text only: keep "$" from turning into math.
+    return display_copy(value)
 
 
 def display_match_items(
@@ -690,7 +713,7 @@ def candidate_response_relevance_warning(
 
 def render_parsed_resume() -> None:
 
-    resume = (
+    resume = display_copy(
         st.session_state.resume_profile
     )
 
@@ -876,30 +899,38 @@ def render_parsed_resume() -> None:
             st.session_state.resume_quality
         )
 
-        quality_label = quality.get(
-            "quality",
+        # analyze_extraction_quality() returns "status":
+        # good / review / likely_incomplete.
+        quality_status = str(
+            quality.get("status", "")
+        ).lower()
+        quality_labels = {
+            "good": "Good",
+            "review": "Worth a quick check",
+            "likely_incomplete": "Likely incomplete",
+        }
+        quality_label = quality_labels.get(
+            quality_status,
             "Unknown",
         )
 
-        if quality_label.lower() == "good":
-
+        if quality_status == "good":
             st.success(
-                f"Resume extraction quality: "
-                f"{quality_label}"
+                f"Resume extraction quality: {quality_label}"
             )
-
         else:
-
             st.warning(
-                f"Resume extraction quality: "
-                f"{quality_label}"
+                f"Resume extraction quality: {quality_label}"
             )
+
+        for quality_warning in quality.get("warnings", []) or []:
+            st.write(f"- {md(quality_warning)}")
 
 
 
 def render_parsed_job() -> None:
 
-    job = (
+    job = display_copy(
         st.session_state.job_profile
     )
 
@@ -1106,7 +1137,7 @@ def render_overview(result, score_change) -> None:
     preferred = _as_percent(summary.get("preferred_match_score"))
     verdict, verdict_color = match_verdict(overall)
 
-    job = st.session_state.job_profile or {}
+    job = display_copy(st.session_state.job_profile or {})
     job_title = str(job.get("job_title", "") or "").strip()
     company = str(job.get("company", "") or "").strip()
     role = " at ".join(part for part in (job_title, company) if part)
@@ -1172,7 +1203,7 @@ def render_overview(result, score_change) -> None:
         entries = result.get(key, []) or []
         if entries:
             st.subheader(title)
-            st.markdown("\n".join(f"- {entry}" for entry in entries))
+            st.markdown("\n".join(f"- {md(entry)}" for entry in entries))
 
 
 # ============================================================
@@ -1292,7 +1323,7 @@ def render_evidence_check(result) -> None:
         )
         st.markdown(
             f"**Requirement:** "
-            f"{selected_semantic_item.get('requirement', '')}"
+            f"{md(selected_semantic_item.get('requirement', ''))}"
         )
 
         selected_requirement_id = str(
@@ -1316,7 +1347,7 @@ def render_evidence_check(result) -> None:
         if original_evidence:
             st.markdown("**Existing matcher evidence:**")
             for evidence_item in original_evidence:
-                st.write(f"- {evidence_item}")
+                st.write(f"- {md(evidence_item)}")
 
         # Reuse snippets from the automatic semantic review pipeline.
         pipeline_result = (
@@ -1629,17 +1660,17 @@ def render_improve(result):
             for saved in saved_updates:
                 with st.expander(
                     f"{saved.get('requirement_id', '')} — "
-                    f"{saved.get('requirement', '')}"
+                    f"{md(saved.get('requirement', ''))}"
                 ):
                     st.write(
                         "**Candidate response:** "
-                        + (saved.get("candidate_response") or "Not provided")
+                        + md(saved.get("candidate_response") or "Not provided")
                     )
                     evidence_items = saved.get("evidence", [])
                     if evidence_items:
                         st.write("**Candidate-provided evidence:**")
                         for evidence_item in evidence_items:
-                            st.write(f"- {evidence_item}")
+                            st.write(f"- {md(evidence_item)}")
 
             try:
                 candidate_updates = [
@@ -1712,14 +1743,14 @@ def render_improve(result):
                     for change in changes:
                         st.write(
                             f"**{change['requirement_id']} — "
-                            f"{change['requirement']}**"
+                            f"{md(change['requirement'])}**"
                         )
                         st.write(
                             f"{status_label(change['before_status'])} "
                             f"→ {status_label(change['after_status'])}"
                         )
                         if change.get("after_explanation"):
-                            st.caption(change["after_explanation"])
+                            st.caption(md(change["after_explanation"]))
                         st.caption(
                             "This result reflects information provided by "
                             "the candidate and has not been independently "
@@ -1770,12 +1801,16 @@ def render_documents() -> None:
             try:
                 candidate_profile = build_generation_candidate_profile()
 
-                generated_resume = generate_tailored_resume(
-                    resume_profile=st.session_state.resume_profile,
-                    job_profile=st.session_state.job_profile,
-                    candidate_profile=candidate_profile,
-                    match_result=st.session_state.match_result,
-                )
+                with st.spinner(
+                    "Writing your tailored resume... "
+                    "(usually 15-60 seconds)"
+                ):
+                    generated_resume = generate_tailored_resume(
+                        resume_profile=st.session_state.resume_profile,
+                        job_profile=st.session_state.job_profile,
+                        candidate_profile=candidate_profile,
+                        match_result=st.session_state.match_result,
+                    )
 
                 resume_pdf_payload = build_resume_pdf_payload(
                     generated_resume,
@@ -1837,12 +1872,16 @@ def render_documents() -> None:
             try:
                 candidate_profile = build_generation_candidate_profile()
 
-                generated_cover_letter = generate_cover_letter(
-                    resume_profile=st.session_state.resume_profile,
-                    job_profile=st.session_state.job_profile,
-                    candidate_profile=candidate_profile,
-                    match_result=st.session_state.match_result,
-                )
+                with st.spinner(
+                    "Writing your cover letter... "
+                    "(usually 15-60 seconds)"
+                ):
+                    generated_cover_letter = generate_cover_letter(
+                        resume_profile=st.session_state.resume_profile,
+                        job_profile=st.session_state.job_profile,
+                        candidate_profile=candidate_profile,
+                        match_result=st.session_state.match_result,
+                    )
 
                 with tempfile.TemporaryDirectory(
                     prefix="jobmatch_cover_letter_"
@@ -1936,6 +1975,15 @@ if analyze_button:
 
     clear_match_result()
     st.session_state.candidate_updates = []
+
+    # Forget the previous run, so a failed upload or job analysis never
+    # leaves the old resume or job on screen as if it were the new one.
+    st.session_state.resume_profile = None
+    st.session_state.resume_text = ""
+    st.session_state.resume_quality = None
+    st.session_state.job_profile = None
+    st.session_state.semantic_pipeline_result = None
+    st.session_state.semantic_pipeline_error = ""
 
     st.session_state.resume_error = ""
     st.session_state.job_error = ""

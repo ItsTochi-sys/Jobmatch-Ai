@@ -20,6 +20,9 @@ TESTS = [
     "tests.test_generation_validator_wording",
     "tests.test_cover_letter_validator",
     "tests.test_resume_claim_validation_safe",
+    "tests.test_resume_generation_fixes",
+    "tests.test_review_bug_fixes",
+    "tests.test_cover_letter_strictness",
 ]
 
 

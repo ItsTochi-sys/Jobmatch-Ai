@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from ai.qwen import ask_qwen
+from resume.generator import word_root
 
 
 class GeneratedCoverLetter(BaseModel):
@@ -624,15 +625,26 @@ IMPORTANT RULES:
     be supported by the supplied candidate facts.
 13. Keep the letter concise and professional.
 14. Return JSON only.
+15. Describe skills, tools and duties with the words used in the
+    candidate facts. Do not upgrade them: if the facts say "handled",
+    do not write "managed"; if they list a tool, do not invent what
+    the candidate built with it.
+16. Do not promise to improve the employer's systems (for example
+    their efficiency, stability, security, infrastructure or
+    modernization).
+17. Do not claim physical abilities, licences, availability, years of
+    experience or work authorization unless the facts state them.
+18. The middle paragraph should describe two or three specific
+    experiences from CANDIDATE FACTS that relate to this job.
 
 TARGET JOB:
-{json.dumps(job, indent=2)}
+{json.dumps(job, indent=2, ensure_ascii=False)}
 
 CANDIDATE FACTS:
-{json.dumps(candidate_facts, indent=2)}
+{json.dumps(candidate_facts, indent=2, ensure_ascii=False)}
 
 SUPPORTED REQUIREMENTS:
-{json.dumps(supported_requirements, indent=2)}
+{json.dumps(supported_requirements, indent=2, ensure_ascii=False)}
 
 Return exactly this JSON structure:
 
@@ -828,9 +840,11 @@ def _is_generic_professional_sentence(
     sentence: str,
 ) -> bool:
 
+    # Compare without the closing punctuation; otherwise no pattern
+    # (except ones ending in "[.!]?") could ever match a full sentence.
     normalized = _normalize_text(
         sentence
-    ).lower()
+    ).lower().rstrip(" .!")
 
     patterns = [
         r"^i am confident that my background and enthusiasm will "
@@ -854,6 +868,8 @@ def _is_generic_professional_sentence(
         r"\bthank you for your time and consideration\b",
         r"\bthank you for taking the time to consider\b",
         r"\bthank you for reviewing my application\b",
+        r"\bi look forward to hearing from you\b",
+        r"\bi look forward to speaking with you\b",
     ]
 
     # Only exempt a sentence when the entire sentence matches
@@ -967,15 +983,26 @@ def _restricted_term_is_supported(
     sentence: str,
     source_facts: List[str],
 ) -> bool:
+    """Every finance/admin/leadership term in the sentence must appear
+    in the candidate's facts. (One supported term used to excuse the
+    others in the same sentence.)"""
 
     normalized_sentence = _normalize_text(
         sentence
     ).lower()
 
-    sentence_tokens = _meaningful_tokens(
-        sentence
+    sentence_tokens = _token_set(
+        normalized_sentence
     )
 
+    normalized_facts = [
+        _normalize_text(fact).lower()
+        for fact in source_facts
+    ]
+    fact_tokens = set()
+    for fact in normalized_facts:
+        fact_tokens |= _token_set(fact)
+
     for restricted_term in RESTRICTED_CLAIM_TERMS:
 
         if " " in restricted_term:
@@ -983,65 +1010,21 @@ def _restricted_term_is_supported(
             if restricted_term not in normalized_sentence:
                 continue
 
-            for fact in source_facts:
-
-                if restricted_term in _normalize_text(
-                    fact
-                ).lower():
-
-                    return True
-
-        else:
-
-            if restricted_term not in _token_set(
-                normalized_sentence
+            if not any(
+                restricted_term in fact
+                for fact in normalized_facts
             ):
-                continue
-
-            for fact in source_facts:
-
-                fact_tokens = _token_set(
-                    fact
-                )
-
-                if restricted_term in fact_tokens:
-                    return True
-
-    supported_restricted_terms = 0
-
-    for restricted_term in RESTRICTED_CLAIM_TERMS:
-
-        if " " in restricted_term:
-
-            if restricted_term not in normalized_sentence:
-                continue
-
-            supported = any(
-                restricted_term
-                in _normalize_text(
-                    fact
-                ).lower()
-                for fact in source_facts
-            )
+                return False
 
         else:
 
             if restricted_term not in sentence_tokens:
                 continue
 
-            supported = any(
-                restricted_term
-                in _token_set(fact)
-                for fact in source_facts
-            )
+            if restricted_term not in fact_tokens:
+                return False
 
-        if supported:
-            supported_restricted_terms += 1
-
-    if supported_restricted_terms >= 2:
-        return True
-
-    return False
+    return True
 
 
 def _build_source_fact_strings(
@@ -1234,6 +1217,229 @@ def _build_source_fact_strings(
     return facts
 
 
+FIRST_PERSON_WORDS = {
+    "i",
+    "i'm",
+    "i've",
+    "i'd",
+    "i'll",
+    "me",
+    "my",
+    "mine",
+    "myself",
+}
+
+# Ordinary cover-letter wording that states no qualification. A word
+# here never needs support from the resume. Keep claims out of it:
+# skills, tools, duties, industries and results must come from the
+# candidate's facts.
+LETTER_VOCABULARY = {
+    # applying / interest
+    "apply", "applying", "application", "applications", "interest",
+    "interested", "interesting", "express", "expressing", "writing",
+    "submit", "submitting", "considering", "consider", "consideration",
+    "candidate", "candidacy", "position", "role", "opening", "posting",
+    "opportunity", "opportunities", "join", "joining", "hope", "hoping",
+    "welcome", "chance", "possibility", "discuss", "discussing",
+    "discussion", "hearing", "speaking", "interview", "meeting",
+    "thank", "thanks", "time", "sincerely", "regards", "attention",
+    "review", "reviewing", "reading",
+    # feelings / attitude
+    "excited", "exciting", "excitement", "eager", "enthusiastic",
+    "enthusiasm", "passion", "passionate", "motivated", "motivation",
+    "drawn", "inspired", "admire", "appreciate", "glad", "happy",
+    "pleased", "keen", "thrilled", "delighted", "committed",
+    "commitment", "dedication", "dedicated", "confident", "believe",
+    "certain", "sure",
+    # fit / contribution (no claim of a specific skill)
+    "align", "aligns", "aligned", "alignment", "match", "matches",
+    "fit", "suited", "well-suited", "qualified", "qualifications",
+    "value", "values", "valuable", "asset", "addition", "contribute",
+    "contribution", "contributions", "help", "helping", "benefit",
+    "offer", "offering", "bring", "bringing", "make", "making",
+    "apply", "grow", "growth", "learn", "learning", "develop",
+    "further", "continue", "continuing", "build", "expand", "career",
+    "goals", "goal", "future", "next", "step", "positive", "meaningful",
+    "impact", "difference", "success", "mission", "vision", "culture",
+    "environment", "organization", "organisation", "company", "team",
+    "teams", "colleagues", "people", "needs", "need", "seeking",
+    "looking", "ideal", "great", "excellent", "unique", "particular",
+    "particularly", "especially", "specifically", "also", "additionally",
+    "furthermore", "moreover", "together", "throughout", "including",
+    "such", "well", "both", "each", "every", "many", "several", "more",
+    "most", "best", "better", "able", "ability", "capable", "ready",
+    "prepared", "fully", "truly", "greatly", "highly", "strongly",
+    "deeply", "always", "currently", "recently", "previously", "past",
+    "previous", "current", "role's", "company's", "would", "could",
+    "should", "will", "shall", "might", "must", "been", "being", "were",
+    "what", "when", "where", "which", "while", "whom", "whose", "these",
+    "those", "this", "that", "there", "their", "them", "they", "have",
+    "into", "from", "with", "your", "yours", "about", "above", "after",
+    "again", "against", "along", "among", "around", "because", "before",
+    "below", "between", "beyond", "during", "except", "inside",
+    "outside", "since", "through", "toward", "towards", "under",
+    "until", "upon", "within", "without", "across", "also", "very",
+    "much", "some", "other", "others", "another", "same", "only",
+    "just", "even", "still", "already", "here", "know", "knowing",
+    "allow", "allows", "enable", "enables", "provide", "providing",
+    "ensure", "ensuring", "approach", "perspective", "skills", "skill",
+    "skillset", "experience", "experiences", "background", "knowledge",
+    "expertise", "strengths", "strength", "abilities", "capabilities",
+    "qualities", "attributes", "role", "roles", "responsibilities",
+    "work", "working", "worked", "position's", "dear",
+    # Soft skills and personal qualities. The resume summary check treats
+    # these as ordinary wording too; they cannot be verified either way.
+    "organizational", "organized", "organization", "organisational",
+    "teamwork", "collaboration", "collaborative", "communication",
+    "interpersonal", "adapt", "adaptable", "adaptability", "dynamic",
+    "independent", "independently", "problem", "problems", "solving",
+    "solve", "attention", "precision", "precise", "diligent", "reliable",
+    "reliability", "thorough", "careful", "punctual", "responsible",
+    "proactive", "initiative", "curious", "curiosity", "creative",
+    "creativity", "flexible", "flexibility", "patient", "friendly",
+    "respectful", "honest", "integrity", "efficient", "efficiently",
+    "effectively", "fast-paced", "paced", "pressure", "deadlines",
+    "multitask", "multitasking", "prioritize", "priorities", "adept",
+    "proficiency", "proficient", "competencies", "competence",
+    "competent", "capacity", "understanding", "solid", "foundational",
+    "foundation", "equipped", "honed", "sharpened", "gained", "acquired",
+    "tasks", "task", "complex", "combined", "combination", "journey",
+    "academic", "studies", "degree", "education", "educational",
+    "training", "tools", "functions", "objectives", "business",
+    "businesses", "leveraging", "leverage", "create", "creating",
+    "enhance", "implementing", "implement", "drive", "performing",
+    "perform", "available", "availability", "convenience", "earliest",
+    "practical", "hands", "real", "world", "real-world", "day-to-day",
+    "like", "using", "utilize", "utilizing", "utilized", "instrumental",
+    "ongoing", "meticulous", "detail-oriented", "oriented", "transferable",
+    "applicable", "relevant", "directly", "closely", "keenly", "aware",
+    "strengthened", "strengthen", "information", "verified",
+}
+
+# "three years" and "3 years" are the same claim.
+_NUMBER_WORDS = {
+    "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+    "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+    "eleven": "11", "twelve": "12", "fifteen": "15", "twenty": "20",
+}
+
+
+def _word_list(text: str) -> List[str]:
+    """Lowercase words; hyphenated words are checked part by part and
+    possessives lose their "'s" ("team's" -> "team")."""
+    words = []
+    for token in _token_set(text):
+        for part in token.split("-"):
+            if part.endswith("'s"):
+                part = part[:-2]
+            part = part.strip("'")
+            part = _NUMBER_WORDS.get(part, part)
+            if part:
+                words.append(part)
+    return words
+
+
+def _root_set(texts: List[str]) -> set:
+    roots = set()
+    for text in texts:
+        for word in _word_list(text):
+            roots.add(word)
+            roots.add(word_root(word))
+    return roots
+
+
+_ORDINARY_ROOTS = {
+    word_root(word)
+    for word in (LETTER_VOCABULARY | GENERIC_TERMS)
+} | LETTER_VOCABULARY | GENERIC_TERMS
+
+
+def _unsupported_words(
+    sentence: str,
+    fact_roots: set,
+    context_roots: set,
+    job_roots: set,
+) -> List[str]:
+    """Words in a sentence that nothing supports.
+
+    Sentences about the candidate (I / my / me) may use only words from
+    the candidate's facts, the job title, company and location, and
+    ordinary letter wording. Sentences about the company or role may
+    also use the job description's words.
+    """
+
+    tokens = _token_set(sentence)
+    is_claim = bool(tokens & FIRST_PERSON_WORDS)
+
+    unsupported = []
+
+    for word in sorted(set(_word_list(sentence))):
+
+        if word.isdigit():
+            # Numbers ("5 years", "2019") must appear in the facts.
+            if word not in fact_roots:
+                unsupported.append(word)
+            continue
+
+        if len(word) <= 3:
+            continue
+
+        if word in _ORDINARY_ROOTS:
+            continue
+
+        root = word_root(word)
+
+        if root in _ORDINARY_ROOTS:
+            continue
+
+        if word in fact_roots or root in fact_roots:
+            continue
+
+        if word in context_roots or root in context_roots:
+            continue
+
+        if not is_claim and (word in job_roots or root in job_roots):
+            continue
+
+        unsupported.append(word)
+
+    return unsupported
+
+
+def _without_job_context(
+    sentence: str,
+    job_profile: Dict[str, Any],
+) -> str:
+    """The sentence with the job title, company and location removed."""
+    text = _normalize_text(sentence)
+    for key in ("job_title", "company", "location"):
+        value = _normalize_text(job_profile.get(key, "") or "")
+        if value:
+            text = re.sub(re.escape(value), " ", text, flags=re.IGNORECASE)
+    return text
+
+
+def _unsupported_restricted_terms(
+    sentence: str,
+    source_facts: List[str],
+) -> List[str]:
+    normalized = _normalize_text(sentence).lower()
+    tokens = _token_set(normalized)
+    facts = [_normalize_text(fact).lower() for fact in source_facts]
+    fact_tokens = set()
+    for fact in facts:
+        fact_tokens |= _token_set(fact)
+
+    missing = []
+    for term in sorted(RESTRICTED_CLAIM_TERMS):
+        if " " in term:
+            if term in normalized and not any(term in fact for fact in facts):
+                missing.append(term)
+        elif term in tokens and term not in fact_tokens:
+            missing.append(term)
+    return missing
+
+
 def _validate_paragraph(
     paragraph: str,
     source_facts: List[str],
@@ -1247,24 +1453,25 @@ def _validate_paragraph(
     if not paragraph:
         return errors
 
-    sentences = [
-        sentence.strip()
-        for sentence in re.split(
-            r"(?<=[.!?])\s+",
-            paragraph,
-        )
-        if sentence.strip()
-    ]
+    fact_roots = _root_set(source_facts)
+    context_roots = _root_set(
+        [
+            str(job_profile.get(key, "") or "")
+            for key in ("job_title", "company", "location")
+        ]
+    )
+    job_roots = _root_set(_collect_strings(job_profile))
 
     suspicious_sentences = []
 
-    for sentence in sentences:
+    for sentence in re.split(
+        r"(?<=[.!?])\s+",
+        paragraph,
+    ):
 
-        meaningful = _meaningful_tokens(
-            sentence
-        )
+        sentence = sentence.strip()
 
-        if not meaningful:
+        if not sentence:
             continue
 
         if _is_generic_professional_sentence(
@@ -1272,73 +1479,43 @@ def _validate_paragraph(
         ):
             continue
 
-        if _is_job_context_sentence(
-            sentence,
-            job_profile,
+        # Finance/admin/leadership terms keep their stricter rule, but
+        # naming the job (its title, company or location) is not a claim.
+        claim_text = _without_job_context(sentence, job_profile)
+        if (
+            _contains_restricted_term(claim_text)
+            and not _restricted_term_is_supported(
+                claim_text,
+                source_facts,
+            )
         ):
+            suspicious_sentences.append(
+                f"{sentence} [not supported: "
+                + ", ".join(
+                    _unsupported_restricted_terms(
+                        claim_text,
+                        source_facts,
+                    )
+                )
+                + "]"
+            )
             continue
 
-        if _contains_restricted_term(
-            sentence
-        ):
+        unsupported = _unsupported_words(
+            sentence,
+            fact_roots,
+            context_roots,
+            job_roots,
+        )
 
-            if not _restricted_term_is_supported(
-                sentence,
-                source_facts,
-            ):
-
-                suspicious_sentences.append(
-                    sentence
-                )
-
-                continue
-
-        supported = False
-
-        for fact in source_facts:
-
-            fact_tokens = _meaningful_tokens(
-                fact
-            )
-
-            if not fact_tokens:
-                continue
-
-            overlap = meaningful.intersection(
-                fact_tokens
-            )
-
-            if len(overlap) >= 2:
-
-                supported = True
-
-                break
-
-        if not supported:
-
-            individually_supported = 0
-
-            for token in meaningful:
-
-                if any(
-                    token
-                    in _meaningful_tokens(fact)
-                    for fact in source_facts
-                ):
-
-                    individually_supported += 1
-
-            if individually_supported >= 2:
-                supported = True
-
-        if not supported:
-
+        if unsupported:
             suspicious_sentences.append(
-                sentence
+                f"{sentence} [not supported: "
+                + ", ".join(unsupported)
+                + "]"
             )
 
     if suspicious_sentences:
-
         errors.append(
             "Unsupported cover-letter claim(s): "
             + " | ".join(
@@ -1424,6 +1601,254 @@ def validate_generated_cover_letter(
     return errors
 
 
+MAX_GENERATION_ATTEMPTS = 2
+
+_BROKEN_CHARACTER = "\ufffd"
+
+
+def _fix_mojibake(text: str) -> str:
+    """Undo UTF-8 read as Latin-1 ("kostklipÂ®" -> "kostklip®").
+
+    Only applied when the whole text round-trips cleanly, so ordinary
+    accented text is left alone.
+    """
+    if not text or not any("Â" <= ch <= "ô" for ch in text):
+        return text
+    try:
+        fixed = text.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return text
+    return fixed
+
+
+def _use_job_metadata(
+    generated: GeneratedCoverLetter,
+    job_profile: Dict[str, Any],
+) -> GeneratedCoverLetter:
+    """Take the company and job title from the job profile, not the model.
+
+    The model sometimes garbles symbols such as the "®" in "kostklip®"
+    into a broken character, which then failed the company check.
+    """
+
+    company = str(job_profile.get("company", "") or "").strip()
+    job_title = str(job_profile.get("job_title", "") or "").strip()
+
+    def clean(text: str) -> str:
+        text = _fix_mojibake(text)
+        if _BROKEN_CHARACTER not in text:
+            return text
+        # "kostklip<broken>" -> "kostklip®" when that is the real name.
+        if company:
+            base = re.sub(r"[^\w\s&'.-]+$", "", company).strip()
+            if base and base != company:
+                text = re.sub(
+                    re.escape(base) + _BROKEN_CHARACTER + "+",
+                    company,
+                    text,
+                    flags=re.IGNORECASE,
+                )
+        return text.replace(_BROKEN_CHARACTER, "")
+
+    update = {
+        "paragraphs": [clean(paragraph) for paragraph in generated.paragraphs],
+        "recipient_name": clean(generated.recipient_name),
+        "salutation": clean(generated.salutation),
+        "closing": clean(generated.closing),
+        "candidate_name": clean(generated.candidate_name),
+        "company": company or clean(generated.company),
+        "job_title": job_title or clean(generated.job_title),
+    }
+    return generated.model_copy(update=update)
+
+
+def _split_sentences(paragraph: str) -> List[str]:
+    return [
+        sentence.strip()
+        for sentence in re.split(
+            r"(?<=[.!?])\s+",
+            paragraph.strip(),
+        )
+        if sentence.strip()
+    ]
+
+
+# A sentence opening with one of these leans on the sentence before it
+# ("This experience honed..."). If that sentence was removed, it goes too.
+_REFERRING_OPENERS = (
+    "this ", "these ", "that ", "those ", "such ", "it ", "they ",
+    "there ", "here ", "additionally", "also", "furthermore",
+    "moreover", "in addition", "as a result", "through this",
+    "through these", "in doing so", "doing so",
+)
+
+# Courtesy line added when the repair removed the letter's closing.
+# It is on the generic allow-list and claims nothing about the candidate.
+REPAIR_CLOSING = "Thank you for considering my application."
+
+
+def _repair_letter(
+    generated: GeneratedCoverLetter,
+    resume_profile: Dict[str, Any],
+    job_profile: Dict[str, Any],
+    candidate_profile: Optional[Dict[str, Any]],
+    match_result: Optional[Dict[str, Any]],
+) -> tuple:
+    """Remove rejected sentences (and sentences that referred to them).
+
+    Returns (letter, number of the letter's own sentences kept). The only
+    text ever added is REPAIR_CLOSING, when the original closing was lost.
+    """
+
+    source_facts = _build_source_fact_strings(
+        resume_profile,
+        candidate_profile,
+        match_result,
+    )
+
+    paragraphs = []
+    kept_count = 0
+    previous_dropped = False
+    last_paragraph_kept = False
+
+    for index, paragraph in enumerate(generated.paragraphs):
+        kept = []
+        for sentence in _split_sentences(paragraph):
+            rejected = bool(
+                _validate_paragraph(
+                    sentence,
+                    source_facts,
+                    job_profile,
+                )
+            )
+            orphaned = previous_dropped and sentence.lower().startswith(
+                _REFERRING_OPENERS
+            )
+            if rejected or orphaned:
+                previous_dropped = True
+                continue
+            previous_dropped = False
+            kept.append(sentence)
+
+        if kept:
+            paragraphs.append(" ".join(kept))
+            kept_count += len(kept)
+            last_paragraph_kept = index == len(generated.paragraphs) - 1
+
+    has_courtesy = any(
+        _is_generic_professional_sentence(sentence)
+        for sentence in _split_sentences(paragraphs[-1])
+    ) if paragraphs else False
+
+    if paragraphs and not last_paragraph_kept and not has_courtesy:
+        paragraphs.append(REPAIR_CLOSING)
+
+    return (
+        generated.model_copy(update={"paragraphs": paragraphs}),
+        kept_count,
+    )
+
+
+def _drop_unsupported_sentences(
+    generated: GeneratedCoverLetter,
+    resume_profile: Dict[str, Any],
+    job_profile: Dict[str, Any],
+    candidate_profile: Optional[Dict[str, Any]],
+    match_result: Optional[Dict[str, Any]],
+) -> GeneratedCoverLetter:
+    """Remove the sentences the validator rejects (see _repair_letter)."""
+    return _repair_letter(
+        generated,
+        resume_profile,
+        job_profile,
+        candidate_profile,
+        match_result,
+    )[0]
+
+
+def _build_correction_instructions(
+    errors: List[str],
+) -> str:
+
+    listed = "\n".join(
+        f"- {error}"
+        for error in errors
+    )
+
+    return f"""
+============================================================
+CORRECTION REQUIRED
+============================================================
+
+Your previous answer was rejected for these reasons:
+
+{listed}
+
+Write the complete JSON again. Remove or replace every rejected
+statement with one supported by the candidate facts. Do not add
+self-promotional claims that are not in the candidate facts.
+
+Return JSON only.
+""".strip()
+
+
+# A repaired letter may lose a whole paragraph of unsupported claims.
+# It is still usable when it keeps this much honest content (the added
+# courtesy line does not count toward the sentences).
+REPAIRED_MIN_PARAGRAPHS = 2
+REPAIRED_MIN_SENTENCES = 4
+_TOO_FEW_PARAGRAPHS = "Cover letter must contain at least three paragraphs."
+
+
+def _best_repaired_letter(
+    attempts: List[GeneratedCoverLetter],
+    resume_profile: Dict[str, Any],
+    job_profile: Dict[str, Any],
+    candidate_profile: Optional[Dict[str, Any]],
+    match_result: Optional[Dict[str, Any]],
+) -> Optional[GeneratedCoverLetter]:
+
+    best = None
+    best_sentences = 0
+
+    for letter in attempts:
+
+        repaired, sentence_count = _repair_letter(
+            letter,
+            resume_profile,
+            job_profile,
+            candidate_profile,
+            match_result,
+        )
+
+        errors = validate_generated_cover_letter(
+            generated=repaired,
+            resume_profile=resume_profile,
+            job_profile=job_profile,
+            candidate_profile=candidate_profile,
+            match_result=match_result,
+        )
+
+        if (
+            len(repaired.paragraphs) >= REPAIRED_MIN_PARAGRAPHS
+            and sentence_count >= REPAIRED_MIN_SENTENCES
+        ):
+            errors = [
+                error
+                for error in errors
+                if error != _TOO_FEW_PARAGRAPHS
+            ]
+
+        if errors:
+            continue
+
+        if sentence_count > best_sentences:
+            best = repaired
+            best_sentences = sentence_count
+
+    return best
+
+
 def generate_cover_letter(
     resume_profile: Dict[str, Any],
     job_profile: Dict[str, Any],
@@ -1442,29 +1867,74 @@ def generate_cover_letter(
         context
     )
 
-    raw_response = ask_qwen(
-        prompt,
-        temperature=0.0,
-        think=False,
-    )
+    validation_errors: List[str] = []
+    attempts: List[GeneratedCoverLetter] = []
 
-    parsed = _extract_json_object(
-        raw_response
-    )
+    # One correction round: if the model adds an unsupported claim (or
+    # returns unusable JSON), show it what was rejected and ask again.
+    for attempt in range(MAX_GENERATION_ATTEMPTS):
 
-    generated = GeneratedCoverLetter.model_validate(
-        parsed
-    )
+        attempt_prompt = prompt
 
-    validation_errors = (
-        validate_generated_cover_letter(
-            generated=generated,
-            resume_profile=resume_profile,
-            job_profile=job_profile,
-            candidate_profile=candidate_profile,
-            match_result=match_result,
+        if validation_errors:
+            attempt_prompt = (
+                prompt
+                + "\n\n"
+                + _build_correction_instructions(validation_errors)
+            )
+
+        raw_response = ask_qwen(
+            attempt_prompt,
+            temperature=0.0,
+            think=False,
         )
-    )
+
+        try:
+            parsed = _extract_json_object(
+                raw_response
+            )
+
+            generated = _use_job_metadata(
+                GeneratedCoverLetter.model_validate(
+                    parsed
+                ),
+                job_profile,
+            )
+        except Exception as exc:
+            validation_errors = [
+                f"The answer was not valid cover-letter JSON ({exc})."
+            ]
+            continue
+
+        attempts.append(generated)
+
+        validation_errors = (
+            validate_generated_cover_letter(
+                generated=generated,
+                resume_profile=resume_profile,
+                job_profile=job_profile,
+                candidate_profile=candidate_profile,
+                match_result=match_result,
+            )
+        )
+
+        if not validation_errors:
+            break
+
+    # Last resort: drop the rejected sentences from every attempt (the
+    # retry is not always better than the first answer) and keep the
+    # repaired letter that retains the most content.
+    if validation_errors:
+        repaired = _best_repaired_letter(
+            attempts,
+            resume_profile,
+            job_profile,
+            candidate_profile,
+            match_result,
+        )
+        if repaired is not None:
+            generated = repaired
+            validation_errors = []
 
     if validation_errors:
 

@@ -1121,6 +1121,50 @@ def _education_dates(
     return ""
 
 
+_GENERIC_INSTITUTION_WORDS = {
+    "university",
+    "college",
+    "institute",
+    "institution",
+    "school",
+    "academy",
+    "polytechnic",
+    "of",
+    "the",
+    "and",
+    "in",
+    "at",
+}
+
+
+def _dates_supported(
+    generated_dates: str,
+    source_dates: str,
+) -> bool:
+    """Generated education dates must use only years from the source.
+
+    Compares by year so "2016–2019", "2016 - 2019" and "2016-2019"
+    are treated alike. Falls back to word overlap when there is no year.
+    """
+
+    year_pattern = r"(?:19|20)\d{2}"
+    generated_years = set(
+        re.findall(year_pattern, generated_dates)
+    )
+    source_years = set(
+        re.findall(year_pattern, source_dates)
+    )
+
+    if generated_years:
+        return generated_years <= source_years
+
+    return _contains_core_terms(
+        generated_dates,
+        source_dates,
+        minimum_overlap=1,
+    )
+
+
 def _validate_education(
     generated: ResumeEducation,
     source: Dict[str, Any],
@@ -1133,7 +1177,16 @@ def _validate_education(
         [],
     )
 
+    # Pick the source entry whose institution shares the most
+    # distinctive words. Generic words such as "University" must not
+    # pair "University of Madras" with "Kwantlen Polytechnic University".
     matching = None
+    best_score = 0
+
+    generated_institution_tokens = (
+        _token_set(generated.institution)
+        - _GENERIC_INSTITUTION_WORDS
+    )
 
     for item in source_education:
 
@@ -1144,18 +1197,20 @@ def _validate_education(
             _education_institution(item)
         )
 
-        if (
-            generated.institution.strip()
-            and source_institution
-            and _contains_core_terms(
-                generated.institution,
-                source_institution,
-                minimum_overlap=1,
-            )
-        ):
+        if not source_institution:
+            continue
 
+        score = len(
+            generated_institution_tokens
+            & (
+                _token_set(source_institution)
+                - _GENERIC_INSTITUTION_WORDS
+            )
+        )
+
+        if score > best_score:
             matching = item
-            break
+            best_score = score
 
     if matching is None:
 
@@ -1194,10 +1249,9 @@ def _validate_education(
 
         if (
             not source_dates
-            or not _contains_core_terms(
+            or not _dates_supported(
                 generated.dates,
                 source_dates,
-                minimum_overlap=1,
             )
         ):
 
@@ -1467,6 +1521,77 @@ def _validate_projects(
 # SUMMARY VALIDATION
 # ============================================================
 
+# Word forms the stemmer cannot join (irregular verbs and a few
+# observed inflections). Shared with the cover-letter validator.
+WORD_FORM_ALIASES = {
+    "contributed": "contribute",
+    "contributing": "contribute",
+    "contributes": "contribute",
+    "enforced": "enforce",
+    "enforcing": "enforce",
+    "enforces": "enforce",
+    # Irregular past tenses ("Building X" supports "built X").
+    "built": "build",
+    "led": "lead",
+    "wrote": "write",
+    "written": "write",
+    "made": "make",
+    "taught": "teach",
+    "ran": "run",
+    "brought": "bring",
+    "thought": "think",
+    "sold": "sell",
+    "drew": "draw",
+    "drawn": "draw",
+    "grew": "grow",
+    "grown": "grow",
+}
+
+
+_STEM_SUFFIXES = (
+    "ments",
+    "ment",
+    "ions",
+    "ion",
+    "ings",
+    "ing",
+    "ers",
+    "er",
+    "ed",
+    "es",
+    "s",
+    "e",
+)
+
+
+def _word_stem(token: str) -> str:
+    """Strip one common English suffix so word forms compare equal.
+
+    Deliberately small: it only joins inflections of the same word
+    (develop/developed/development), not different words.
+    """
+
+    for suffix in _STEM_SUFFIXES:
+
+        if not token.endswith(suffix):
+            continue
+
+        if suffix == "s" and token.endswith("ss"):
+            continue
+
+        stem = token[: -len(suffix)]
+
+        if len(stem) >= 4:
+            return stem
+
+    return token
+
+
+def word_root(token: str) -> str:
+    """Comparable root of a word: irregular alias first, then stem."""
+    return _word_stem(WORD_FORM_ALIASES.get(token, token))
+
+
 def _validate_summary(
     summary: str,
     candidate_source_text: str,
@@ -1514,17 +1639,11 @@ def _validate_summary(
 
     # Treat these observed inflections as the same lexical concept.
     # Keep this mapping narrow to avoid broad stemming false positives.
-    token_aliases = {
-        "contributed": "contribute",
-        "contributing": "contribute",
-        "contributes": "contribute",
-        "enforced": "enforce",
-        "enforcing": "enforce",
-        "enforces": "enforce",
-    }
+    token_aliases = WORD_FORM_ALIASES
 
-    generated_tokens = {
-        token_aliases.get(token, token)
+    # Keep the word as written for the error message; compare by alias.
+    generated_words = {
+        token: token_aliases.get(token, token)
         for token in generated_tokens
     }
 
@@ -1671,13 +1790,30 @@ def _validate_summary(
         "hands-on",
     }
 
+    # Parts of hyphenated source words are supported on their own
+    # ("automation-focused" supports "automation").
+    source_tokens = source_tokens | {
+        part
+        for token in source_tokens
+        if "-" in token
+        for part in token.split("-")
+        if part
+    }
+
+    # Word forms of a supported word are supported too
+    # ("automation" -> "automating", "application" -> "applications").
+    source_stems = {
+        _word_stem(token)
+        for token in source_tokens
+    }
+
     suspicious = []
 
-    for token in sorted(
-        generated_tokens
+    for written, token in sorted(
+        generated_words.items()
     ):
 
-        if len(token) <= 3:
+        if len(written) <= 3:
             continue
 
         if token in generic_terms:
@@ -1686,7 +1822,10 @@ def _validate_summary(
         if token in source_tokens:
             continue
 
-        suspicious.append(token)
+        if _word_stem(token) in source_stems:
+            continue
+
+        suspicious.append(written)
 
     if suspicious:
 
@@ -1794,6 +1933,92 @@ def validate_generated_resume(
 # MAIN GENERATION FUNCTION
 # ============================================================
 
+MAX_GENERATION_ATTEMPTS = 2
+
+_SUMMARY_TERMS_ERROR = "Professional summary contains unsupported terms"
+
+
+def _repair_summary(
+    generated: GeneratedResume,
+    resume_profile: Dict[str, Any],
+    candidate_profile: Optional[Dict[str, Any]],
+    match_result: Optional[Dict[str, Any]],
+) -> GeneratedResume:
+    """Fix a summary that is the only problem left. Adds nothing.
+
+    First drop the sentences that contain unsupported words. If fewer
+    than two sentences remain, fall back to the resume's own summary.
+    """
+
+    candidate_source_text = _source_text(
+        _build_candidate_facts(resume_profile, candidate_profile)
+    )
+    supported_requirement_text = _source_text(
+        _build_supported_requirements(match_result)
+    )
+
+    def unsupported(sentence: str) -> bool:
+        return any(
+            error.startswith(_SUMMARY_TERMS_ERROR)
+            for error in _validate_summary(
+                sentence,
+                candidate_source_text,
+                supported_requirement_text,
+            )
+        )
+
+    sentences = [
+        sentence.strip()
+        for sentence in re.split(
+            r"(?<=[.!?])\s+",
+            generated.professional_summary.strip(),
+        )
+        if sentence.strip()
+    ]
+    kept = [
+        sentence
+        for sentence in sentences
+        if not unsupported(sentence)
+    ]
+
+    summary = " ".join(kept)
+    if len(kept) < 2:
+        summary = str(resume_profile.get("summary", "") or "").strip()
+
+    return generated.model_copy(
+        update={"professional_summary": summary}
+    )
+
+
+def _build_correction_instructions(
+    errors: List[str],
+) -> str:
+
+    listed = "\n".join(
+        f"- {error}"
+        for error in errors
+    )
+
+    return f"""
+============================================================
+CORRECTION REQUIRED
+============================================================
+
+Your previous answer was rejected because it contained claims that
+are not supported by CANDIDATE FACTS:
+
+{listed}
+
+Generate the complete JSON again. Remove or replace every rejected
+item. Do not use any word listed as unsupported, and do not add
+self-promotional words (for example "results-driven", "efficiency",
+"improving") unless they appear in CANDIDATE FACTS. Copy dates
+exactly as they appear for the matching entry in CANDIDATE FACTS.
+
+Return JSON only.
+""".strip()
+
+
 def generate_tailored_resume(
     resume_profile: Dict[str, Any],
     job_profile: Dict[str, Any],
@@ -1808,22 +2033,68 @@ def generate_tailored_resume(
         match_result=match_result,
     )
 
-    raw_response = ask_qwen(
-        prompt,
-        temperature=0.0,
-        think=False,
-    )
+    errors: List[str] = []
 
-    generated = parse_generated_resume(
-        raw_response
-    )
+    # One correction round: if the model adds an unsupported claim,
+    # show it exactly what was rejected and ask for a fixed version.
+    for attempt in range(MAX_GENERATION_ATTEMPTS):
 
-    errors = validate_generated_resume(
-        generated=generated,
-        resume_profile=resume_profile,
-        candidate_profile=candidate_profile,
-        match_result=match_result,
-    )
+        attempt_prompt = prompt
+
+        if errors:
+            attempt_prompt = (
+                prompt
+                + "\n\n"
+                + _build_correction_instructions(errors)
+            )
+
+        raw_response = ask_qwen(
+            attempt_prompt,
+            temperature=0.0,
+            think=False,
+        )
+
+        try:
+            generated = parse_generated_resume(
+                raw_response
+            )
+        except Exception as exc:
+            errors = [
+                f"The answer was not valid resume JSON ({exc})."
+            ]
+            continue
+
+        errors = validate_generated_resume(
+            generated=generated,
+            resume_profile=resume_profile,
+            candidate_profile=candidate_profile,
+            match_result=match_result,
+        )
+
+        if not errors:
+            break
+
+    # Last resort: when the summary's wording is the only problem left,
+    # repair it from supported sentences (or the original summary).
+    if errors and all(
+        error.startswith(_SUMMARY_TERMS_ERROR)
+        for error in errors
+    ):
+        repaired = _repair_summary(
+            generated,
+            resume_profile,
+            candidate_profile,
+            match_result,
+        )
+        repaired_errors = validate_generated_resume(
+            generated=repaired,
+            resume_profile=resume_profile,
+            candidate_profile=candidate_profile,
+            match_result=match_result,
+        )
+        if not repaired_errors:
+            generated = repaired
+            errors = []
 
     if errors:
 
