@@ -130,6 +130,11 @@ HEADING_KEYWORDS = (
 )
 
 OTHER_SECTION = "other"
+
+
+def _compact(text: str) -> str:
+    """Letters and digits only: 'soft ski lls' -> 'softskills'."""
+    return re.sub(r"[^a-z0-9]", "", text.lower())
 MAX_HEADING_WORDS = 6
 
 
@@ -190,25 +195,47 @@ def _detect_section_heading(
     """
 
     normalized = _normalize_heading(line)
+    # Some designed PDFs come out with spaces inside words ("SOFT SKI LLS",
+    # "EXPERI ENCE"), so headings are also compared with spaces removed.
+    compact = _compact(normalized)
 
     for section_name, aliases in SECTION_ALIASES.items():
 
         if normalized in aliases:
             return section_name
 
-    if not allow_fallback or not _looks_like_heading(line):
+    if not _looks_like_heading(line):
+        return None
+
+    # A spaced-out exact alias ("EXPERI ENCE") counts even in the header,
+    # like the alias itself would.
+    for section_name, aliases in SECTION_ALIASES.items():
+        if any(compact == _compact(alias) for alias in aliases):
+            return section_name
+
+    if not allow_fallback:
         return None
 
     for section_name, aliases in SECTION_ALIASES.items():
         for alias in aliases:
             if normalized.endswith(" " + alias):
                 return section_name
+            # "SOFT SKI LLS" -> "softskills" ends with "skills"
+            if (
+                allow_caps
+                and _is_all_caps_heading(line)
+                and compact.endswith(_compact(alias))
+            ):
+                return section_name
 
     if not allow_caps or not _is_all_caps_heading(line):
         return None
 
     for section_name, keywords in HEADING_KEYWORDS:
-        if any(keyword in normalized for keyword in keywords):
+        if any(
+            keyword in normalized or _compact(keyword) in compact
+            for keyword in keywords
+        ):
             return section_name
 
     return OTHER_SECTION

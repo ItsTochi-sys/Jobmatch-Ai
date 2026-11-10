@@ -3,6 +3,8 @@ import hmac
 import os
 import tempfile
 import time
+import traceback
+from datetime import datetime
 
 import streamlit as st
 
@@ -37,6 +39,29 @@ from feedback.service import (
     submit_feedback,
 )
 
+
+
+# ============================================================
+# ERROR LOG
+# ============================================================
+# Technical details of errors visitors hit, for the owner to read on this
+# PC. Only the error and where it happened: never resume or job text.
+
+ERROR_LOG = Path(__file__).resolve().parent / "data" / "logs" / "app_errors.log"
+
+
+def log_app_error(stage: str, exc: BaseException) -> None:
+    try:
+        ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        details = "".join(
+            traceback.format_exception(type(exc), exc, exc.__traceback__)
+        )
+        with ERROR_LOG.open("a", encoding="utf-8") as log:
+            log.write(
+                f"--- {datetime.now():%Y-%m-%d %H:%M:%S} {stage}\n{details}\n"
+            )
+    except OSError:
+        pass
 
 
 # ============================================================
@@ -2276,8 +2301,14 @@ if analyze_button:
 
         except Exception as exc:
 
+            # Visitors get a plain message; the technical reason goes to a
+            # local log (never the resume's content).
+            log_app_error("resume processing", exc)
             st.session_state.resume_error = (
-                f"Resume processing failed: {exc}"
+                "Sorry, we couldn't read this resume. Please try again, or "
+                "upload it as a PDF exported from Word or Google Docs, or as "
+                "a .docx file. If it keeps happening, use Feedback at the top "
+                "of the page to let us know."
             )
 
         finally:

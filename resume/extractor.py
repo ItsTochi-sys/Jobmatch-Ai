@@ -111,6 +111,53 @@ def _ensure_list(value):
     return [str(value)]
 
 
+# Keys the model uses for the main text when it returns an object instead
+# of a plain string, e.g. {"language": "English", "proficiency": "Fluent"}.
+_ITEM_NAME_KEYS = (
+    "name", "language", "skill", "title", "value", "url", "link", "keyword",
+)
+
+
+def _item_to_text(item) -> str:
+    """One list entry as text. {"language": "English", "proficiency":
+    "Fluent"} -> "English (Fluent)"; {"name": "Maya"} -> "Maya"."""
+
+    if item is None:
+        return ""
+
+    if isinstance(item, dict):
+        values = {
+            key: _item_to_text(value)
+            for key, value in item.items()
+        }
+        name_key = next(
+            (key for key in _ITEM_NAME_KEYS if values.get(key)),
+            None,
+        )
+        if name_key is None:
+            name_key = next((key for key, value in values.items() if value), None)
+        if name_key is None:
+            return ""
+        details = [
+            value for key, value in values.items()
+            if key != name_key and value
+        ]
+        name = values[name_key]
+        return f"{name} ({', '.join(details)})" if details else name
+
+    if isinstance(item, (list, tuple)):
+        return ", ".join(text for text in map(_item_to_text, item) if text)
+
+    return str(item).strip()
+
+
+def _ensure_string_list(value) -> list:
+    """Like _ensure_list, but every entry is a non-empty string."""
+
+    texts = [_item_to_text(item) for item in _ensure_list(value)]
+    return [text for text in texts if text]
+
+
 def _normalize_profile_data(data: dict) -> dict:
     """
     Normalize common LLM formatting mistakes before Pydantic validation.
@@ -132,7 +179,7 @@ def _normalize_profile_data(data: dict) -> dict:
         "portfolio_links",
         "extracted_keywords",
     ]:
-        data[field] = _ensure_list(
+        data[field] = _ensure_string_list(
             data.get(field, [])
         )
 
@@ -171,14 +218,14 @@ def _normalize_profile_data(data: dict) -> dict:
         ):
             continue
 
-        item["responsibilities"] = _ensure_list(
+        item["responsibilities"] = _ensure_string_list(
             item.get(
                 "responsibilities",
                 [],
             )
         )
 
-        item["achievements"] = _ensure_list(
+        item["achievements"] = _ensure_string_list(
             item.get(
                 "achievements",
                 [],
@@ -216,7 +263,7 @@ def _normalize_profile_data(data: dict) -> dict:
         ):
             continue
 
-        item["details"] = _ensure_list(
+        item["details"] = _ensure_string_list(
             item.get(
                 "details",
                 [],
@@ -254,14 +301,14 @@ def _normalize_profile_data(data: dict) -> dict:
         ):
             continue
 
-        item["skills"] = _ensure_list(
+        item["skills"] = _ensure_string_list(
             item.get(
                 "skills",
                 [],
             )
         )
 
-        item["tools"] = _ensure_list(
+        item["tools"] = _ensure_string_list(
             item.get(
                 "tools",
                 [],
@@ -1000,12 +1047,16 @@ def extract_resume_profile(
 
     except Exception as exc:
 
+        # The resume's content is left out on purpose: this message can
+        # reach logs and must not carry a visitor's personal details.
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in error.get('loc', ()))}: "
+            f"{error.get('msg', '')}"
+            for error in getattr(exc, "errors", lambda: [])()
+        ) or type(exc).__name__
         raise ValueError(
             "Extracted resume data could not be "
-            "converted into ResumeProfile.\n\n"
-            f"Validation error:\n{exc}\n\n"
-            f"Data:\n"
-            f"{json.dumps(data, indent=2, ensure_ascii=False)}"
+            f"converted into ResumeProfile: {problems}"
         ) from exc
 
 

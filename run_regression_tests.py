@@ -31,6 +31,7 @@ TESTS = [
     "tests.test_answer_lines",
     "tests.test_intact_resume",
     "tests.test_posting_sections",
+    "tests.test_spaced_headings_and_list_items",
 ]
 
 
