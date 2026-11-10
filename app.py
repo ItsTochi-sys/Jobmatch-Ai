@@ -2172,10 +2172,18 @@ if (
         if result is None:
             st.info(no_match_message)
         else:
-            score_change = render_improve(result)
-            st.divider()
-            st.subheader("Evidence check")
-            render_evidence_check(result)
+            # Side by side on wide screens; Streamlit stacks the columns
+            # on a phone.
+            improve_column, evidence_column = st.columns(
+                2,
+                gap="large",
+            )
+            with improve_column:
+                st.subheader("Improve your match")
+                score_change = render_improve(result)
+            with evidence_column:
+                st.subheader("Evidence check")
+                render_evidence_check(result)
 
     with overview_tab:
         if result is None:
