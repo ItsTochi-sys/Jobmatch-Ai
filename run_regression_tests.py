@@ -29,6 +29,7 @@ TESTS = [
     "tests.test_personal_qualities",
     "tests.test_one_page_resume",
     "tests.test_answer_lines",
+    "tests.test_intact_resume",
 ]
 
 

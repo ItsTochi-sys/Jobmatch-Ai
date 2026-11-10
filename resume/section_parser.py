@@ -76,6 +76,22 @@ SECTION_ALIASES = {
     "availability": {
         "availability",
     },
+
+    "interests": {
+        "interests",
+        "hobbies",
+        "hobbies and interests",
+        "hobbies & interests",
+        "personal interests",
+    },
+
+    # Not resume content to reuse: never copied to a tailored resume.
+    "ignored": {
+        "disclaimer",
+        "declaration",
+        "references",
+        "references available upon request",
+    },
 }
 
 
@@ -139,7 +155,28 @@ def _is_all_caps_heading(line: str) -> bool:
     )
 
 
-def _detect_section_heading(line: str, allow_fallback: bool = False):
+def caps_headings_allowed(resume_text: str) -> bool:
+    """False when the resume writes its headings normally ("Summary",
+    "Experience") - then an ALL-CAPS line such as "THE REC ROOM" is an
+    entry title (an employer), not a new section."""
+    alias_lines = []
+    for raw_line in resume_text.splitlines():
+        line = raw_line.strip()
+        normalized = _normalize_heading(line)
+        if any(normalized in aliases for aliases in SECTION_ALIASES.values()):
+            alias_lines.append(line)
+    letters_upper = [
+        all(char.isupper() for char in line if char.isalpha())
+        for line in alias_lines
+    ]
+    return not (len(alias_lines) >= 2 and not any(letters_upper))
+
+
+def _detect_section_heading(
+    line: str,
+    allow_fallback: bool = False,
+    allow_caps: bool = True,
+):
     """
     Return the internal section name if the line is a
     recognized resume section heading.
@@ -167,7 +204,7 @@ def _detect_section_heading(line: str, allow_fallback: bool = False):
             if normalized.endswith(" " + alias):
                 return section_name
 
-    if not _is_all_caps_heading(line):
+    if not allow_caps or not _is_all_caps_heading(line):
         return None
 
     for section_name, keywords in HEADING_KEYWORDS:
@@ -193,6 +230,7 @@ def parse_resume_sections(
         return {}
 
     lines = resume_text.splitlines()
+    allow_caps = caps_headings_allowed(resume_text)
 
     sections = {
         "header": []
@@ -210,6 +248,7 @@ def parse_resume_sections(
         detected_section = _detect_section_heading(
             line,
             allow_fallback=(current_section != "header"),
+            allow_caps=allow_caps,
         )
 
         if detected_section:
@@ -249,6 +288,7 @@ ADDITIONAL_SECTION_TYPES = {
     "awards",
     "transferable_strengths",
     "availability",
+    "interests",
 }
 
 
@@ -307,6 +347,7 @@ def parse_additional_sections(
     sections: List[Dict[str, Any]] = []
     current = None
     in_header = True
+    allow_caps = caps_headings_allowed(resume_text)
 
     for raw_line in resume_text.splitlines():
 
@@ -318,6 +359,7 @@ def parse_additional_sections(
         detected = _detect_section_heading(
             line,
             allow_fallback=not in_header,
+            allow_caps=allow_caps,
         )
 
         if detected:

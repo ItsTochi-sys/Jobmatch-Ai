@@ -788,8 +788,9 @@ def _build_story(resume: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
 
         _add_section(story, heading, styles)
 
-        for line in lines:
-            if _is_entry_title(line):
+        for index, line in enumerate(lines):
+            following = lines[index + 1] if index + 1 < len(lines) else ""
+            if _is_entry_title(line, following):
                 story.append(_paragraph(line, styles["job_title"]))
             else:
                 story.append(_bullet(line, styles["bullet"]))
@@ -797,10 +798,16 @@ def _build_story(resume: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
     return story
 
 
-def _is_entry_title(line: str) -> bool:
-    """A short line without a full stop, e.g. "EA Playtest Participant &
-    Sports Gaming Enthusiast", reads as an entry title, not a bullet."""
+def _is_short_line(line: str) -> bool:
     return len(line.split()) <= 10 and not line.rstrip().endswith((".", "!", "?"))
+
+
+def _is_entry_title(line: str, following: str = "") -> bool:
+    """A short line followed by a longer detail line, e.g. "EA Playtest
+    Participant & Sports Gaming Enthusiast" + its description, is an entry
+    title. A list of short items ("Playing cricket", "Travelling") is a
+    bulleted list."""
+    return _is_short_line(line) and bool(following) and not _is_short_line(following)
 
 
 def generate_resume_pdf_in_default_directory(

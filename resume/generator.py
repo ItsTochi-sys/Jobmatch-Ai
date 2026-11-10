@@ -1206,13 +1206,24 @@ def _validate_education(
         if not source_institution:
             continue
 
-        score = len(
+        institution_score = len(
             generated_institution_tokens
             & (
                 _token_set(source_institution)
                 - _GENERIC_INSTITUTION_WORDS
             )
         )
+
+        if institution_score == 0:
+            continue
+
+        # Two credentials from the same school (a Bachelor's and a
+        # Master's) are told apart by the degree name.
+        degree_score = len(
+            _token_set(generated.degree)
+            & _token_set(_education_degree(item))
+        )
+        score = institution_score * 100 + degree_score
 
         if score > best_score:
             matching = item

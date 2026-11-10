@@ -420,6 +420,32 @@ _NON_QUALIFICATION_PATTERNS = (
         r"^\s*(?:are|do|does|have|has|can|will|would|is)\s+you\b.*\?\s*$",
         re.IGNORECASE | re.DOTALL,
     ),
+    # Employer statements, not qualifications (Intact posting, 2026-11-09):
+    # equal opportunity / equity, accommodation offers, land
+    # acknowledgements.
+    re.compile(r"\bequal (?:opportunity|employment)\b", re.IGNORECASE),
+    re.compile(r"\bequity[- ](?:deserving|seeking|describing)\b", re.IGNORECASE),
+    re.compile(
+        r"\bwe (?:encourage|welcome|invite) (?:applications|applicants|candidates|people)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:accommodations?|adjustments?)\b.{0,120}\b(?:recruitment|hiring|application|selection|interview)\b",
+        re.IGNORECASE | re.DOTALL,
+    ),
+    re.compile(
+        r"\b(?:recruitment|hiring|application|selection|interview) process\b.{0,60}\baccessible\b",
+        re.IGNORECASE | re.DOTALL,
+    ),
+    re.compile(r"\bland acknowledg\w*|\bwe acknowledge that we\b", re.IGNORECASE),
+    # Job logistics: conditions of the job, not something a resume shows.
+    re.compile(r"^\s*(?:start date|work model|schedule|shift|hours)\s*:", re.IGNORECASE),
+    re.compile(r"\b\d+\s*hours? (?:per|a|each) week\b", re.IGNORECASE),
+    re.compile(r"\bin[- ]office\b|\bhybrid (?:work|arrangement|model|schedule)\b", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:salary|pay|compensation|bonus|benefits?|pension|perks)\b",
+        re.IGNORECASE,
+    ),
 )
 
 
@@ -443,10 +469,17 @@ def _remove_near_duplicate_requirements(
     """
     kept: List[Dict[str, Any]] = []
     kept_tokens: List[List[str]] = []
+    kept_cores = set()
 
     for requirement in requirements:
         tokens = _requirement_tokens(requirement.get("requirement", ""))
         duplicate = False
+
+        # Same words apart from plurals and filler ("1 year of customer
+        # service ..." / "1 years customer service ...") at any length.
+        core = _requirement_core(tokens)
+        if core and core in kept_cores:
+            continue
 
         if len(tokens) >= 8:
             token_set = set(tokens)
@@ -476,8 +509,155 @@ def _remove_near_duplicate_requirements(
         if not duplicate:
             kept.append(requirement)
             kept_tokens.append(tokens)
+            if core:
+                kept_cores.add(core)
 
     return kept
+
+
+_CORE_FILLER = {"a", "an", "the", "of", "in", "with", "and", "or", "to", "for"}
+
+
+def _requirement_core(tokens: List[str]) -> frozenset:
+    words = set()
+    for token in tokens:
+        if token in _CORE_FILLER:
+            continue
+        if len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+            token = token[:-1]
+        words.add(token)
+    return frozenset(words) if len(words) >= 3 else frozenset()
+
+
+# ============================================================
+# EXPERIENCE DURATION FROM JOB DATES
+# ============================================================
+
+_MONTHS = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+
+_DATE_POINT = (
+    r"(?:(?P<{p}m>\d{{1,2}})\s*/\s*(?P<{p}y1>(?:19|20)\d{{2}})"
+    r"|(?P<{p}mon>[a-z]{{3,9}})\.?\s+(?P<{p}y2>(?:19|20)\d{{2}})"
+    r"|(?P<{p}y3>(?:19|20)\d{{2}}))"
+)
+_DATE_RANGE = re.compile(
+    _DATE_POINT.format(p="a")
+    + r"\s*(?:-|–|—|to|until|till)\s*"
+    + r"(?:(?P<present>present|current|now|today|ongoing)|"
+    + _DATE_POINT.format(p="b")
+    + r")",
+    re.IGNORECASE,
+)
+
+
+def _date_point(match, prefix: str, is_end: bool):
+    month = match.group(prefix + "m")
+    if month:
+        return int(match.group(prefix + "y1")), max(1, min(12, int(month)))
+    name = match.group(prefix + "mon")
+    if name and name[:3].lower() in _MONTHS:   # "Sept", "September" -> "sep"
+        return int(match.group(prefix + "y2")), _MONTHS[name[:3].lower()]
+    year = match.group(prefix + "y3") or match.group(prefix + "y2")
+    if year:
+        return int(year), (12 if is_end else 1)
+    return None
+
+
+def _job_months(dates: str):
+    """(start, end) as month numbers for a date range, or None."""
+    from datetime import date
+
+    match = _DATE_RANGE.search(str(dates or ""))
+    if not match:
+        return None
+    start = _date_point(match, "a", is_end=False)
+    if match.group("present"):
+        today = date.today()
+        end = (today.year, today.month)
+    else:
+        end = _date_point(match, "b", is_end=True)
+    if not start or not end:
+        return None
+    start_index = start[0] * 12 + start[1]
+    end_index = end[0] * 12 + end[1]
+    if end_index < start_index:
+        return None
+    return start_index, end_index
+
+
+def _relevant_experience_years(
+    requirement_text: str,
+    profile: Dict[str, Any],
+):
+    """Years in dated jobs that relate to the requirement, overlapping
+    jobs counted once. Returns (years or None, ["Title, Company (dates)"])."""
+
+    area = [
+        token
+        for token in _strong_generic_tokens(requirement_text)
+        if not token.isdigit() and token not in {"year", "years", "experience"}
+    ]
+    if not area:
+        return None, []
+
+    intervals = []
+    labels = []
+
+    for job in profile.get("experience", []) or []:
+        if not isinstance(job, dict):
+            continue
+        span = _job_months(job.get("dates", ""))
+        if span is None:
+            continue
+        text = _normalize_text(" ".join(
+            [str(job.get(field, "") or "") for field in ("role", "title", "company")]
+            + [str(value) for value in job.get("responsibilities", []) or []]
+            + [str(value) for value in job.get("achievements", []) or []]
+        ))
+        if not any(_token_present(token, text) for token in area):
+            continue
+        intervals.append(span)
+        title = ", ".join(
+            part for part in (
+                str(job.get("role", "") or job.get("title", "")).strip(),
+                str(job.get("company", "")).strip(),
+            ) if part
+        )
+        labels.append(f"{title} ({str(job.get('dates', '')).strip()})")
+
+    if not intervals:
+        return None, []
+
+    # Union of month ranges; a range covers its start and end months.
+    months = 0
+    current_start, current_end = None, None
+    for start, end in sorted(intervals):
+        if current_end is None or start > current_end + 1:
+            if current_end is not None:
+                months += current_end - current_start + 1
+            current_start, current_end = start, end
+        else:
+            current_end = max(current_end, end)
+    months += current_end - current_start + 1
+
+    return months / 12.0, labels
+
+
+# ============================================================
+# WORK ELIGIBILITY (shown, cannot be shown by a resume)
+# ============================================================
+
+WORK_ELIGIBILITY = "work eligibility"
+
+_WORK_ELIGIBILITY = re.compile(
+    r"\b(?:eligible|authori[sz]ed|entitled|permitted|legally able)\b.{0,25}\bwork\b"
+    r"|\bwork (?:permit|authori[sz]ation|eligibility|visa)\b"
+    r"|\bsponsorship\b",
+    re.IGNORECASE,
+)
 
 
 # ============================================================
@@ -1203,6 +1383,20 @@ def build_canonical_requirements(
         if not _is_non_qualification_text(r.get("requirement", ""))
     ]
     deduplicated = _remove_near_duplicate_requirements(deduplicated)
+
+    # Every work-eligibility statement ("Must be eligible to work in
+    # Canada", "No Canadian work experience required however must be
+    # eligible to work in Canada") is one condition: keep the first.
+    eligibility_seen = False
+    grouped = []
+    for requirement in deduplicated:
+        if _WORK_ELIGIBILITY.search(str(requirement.get("requirement", ""))):
+            if eligibility_seen:
+                continue
+            eligibility_seen = True
+            requirement["category"] = WORK_ELIGIBILITY
+        grouped.append(requirement)
+    deduplicated = grouped
 
     for index, requirement in enumerate(
         deduplicated,
@@ -3053,14 +3247,16 @@ def _generic_requirement_match(
                 "responded",
             )
 
-            matched_indicators = [
-                indicator
-                for indicator in communication_indicators
-                if re.search(
+            # Report the word actually found ("communication"), not the
+            # pattern ("communicat(?:e|ed|...)").
+            matched_indicators = []
+            for indicator in communication_indicators:
+                found_word = re.search(
                     rf"\b{indicator}\b",
                     normalized_candidate,
                 )
-            ]
+                if found_word:
+                    matched_indicators.append(found_word.group(0))
 
             if matched_indicators:
                 return (
@@ -3552,7 +3748,9 @@ def _has_original_evidence_for_key(
 
     if requirement_key == "time_management":
         signals = _time_management_signals(normalized_profile)
-        if len(signals) >= 2:
+        # Two indirect signals (scheduling + deadlines...), or the skill
+        # named outright ("Time management and adaptability").
+        if len(signals) >= 2 or "time management" in signals:
             return True, ", ".join(signals[:3])
         return False, ""
 
@@ -4188,6 +4386,17 @@ def _classify_generic_requirement(
             ),
         )
 
+    if category == WORK_ELIGIBILITY:
+
+        return (
+            "UNKNOWN",
+            [],
+            (
+                "A resume does not show work eligibility; "
+                "confirm it in your application."
+            ),
+        )
+
     # --------------------------------------------------------
     # Generic original resume evidence
     # --------------------------------------------------------
@@ -4205,6 +4414,34 @@ def _classify_generic_requirement(
         )
 
         if required_years is not None:
+
+            # Add up the dated jobs that relate to this requirement.
+            years, jobs = _relevant_experience_years(
+                requirement_text,
+                profile,
+            )
+
+            if years is not None and years >= required_years:
+                return (
+                    "MATCHED",
+                    [f"About {_format_years(round(years, 1))} years: {job}" for job in jobs][:3],
+                    (
+                        f"The resume's related jobs add up to about "
+                        f"{_format_years(round(years, 1))} years, meeting the "
+                        f"required {_format_years(required_years)}+ years."
+                    ),
+                )
+
+            if years is not None and years > 0:
+                return (
+                    "PARTIAL",
+                    [f"About {_format_years(round(years, 1))} years: {job}" for job in jobs][:3],
+                    (
+                        f"The resume's related jobs add up to about "
+                        f"{_format_years(round(years, 1))} years, below the "
+                        f"required {_format_years(required_years)}+ years."
+                    ),
+                )
 
             return (
                 "PARTIAL",
@@ -4479,6 +4716,36 @@ def _classify_requirement(
             )
 
         if key.startswith("generic_"):
+
+            # Add up the dated jobs that relate to this requirement
+            # ("10/2024 to Current" as a Customer Service Cashier ...).
+            years, jobs = _relevant_experience_years(
+                requirement_text,
+                profile,
+            )
+
+            if years is not None and years > 0:
+                rounded = _format_years(round(years, 1))
+                evidence = [f"About {rounded} years: {job}" for job in jobs][:3]
+                if years >= required_years:
+                    return (
+                        "MATCHED",
+                        evidence,
+                        (
+                            f"The resume's related jobs add up to about "
+                            f"{rounded} years, meeting the required "
+                            f"{_format_years(required_years)}+ years."
+                        ),
+                    )
+                return (
+                    "PARTIAL",
+                    evidence,
+                    (
+                        f"The resume's related jobs add up to about "
+                        f"{rounded} years, below the required "
+                        f"{_format_years(required_years)}+ years."
+                    ),
+                )
 
             found, evidence = _generic_resume_match(
                 requirement_text,

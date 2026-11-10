@@ -76,27 +76,57 @@ def extract_pdf(path: Path) -> str:
     return "\n".join(pages).strip()
 
 
+def _docx_table_lines(table) -> list:
+    """Every paragraph of every cell, cell by cell; merged cells once."""
+    lines = []
+    seen_cells = set()
+    for row in table.rows:
+        for cell in row.cells:
+            if id(cell._tc) in seen_cells:   # merged cells repeat
+                continue
+            seen_cells.add(id(cell._tc))
+            for paragraph in cell.paragraphs:
+                if paragraph.text.strip():
+                    lines.append(paragraph.text.strip())
+            for inner in cell.tables:
+                lines.extend(_docx_table_lines(inner))
+    return lines
+
+
 def extract_docx(path: Path) -> str:
+    """Text in document order: paragraphs and tables as they appear.
+
+    Tables used to be appended after all paragraphs, so a skills table
+    under "Skills" ended up after "Disclaimer" at the end of the text.
+    Page-header text (often the name and contact details) comes first.
+    """
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
     document = Document(str(path))
 
-    paragraphs = []
+    lines = []
 
-    for paragraph in document.paragraphs:
-        if paragraph.text.strip():
-            paragraphs.append(paragraph.text.strip())
+    seen_headers = set()
+    for section in document.sections:
+        header = section.header
+        if header.is_linked_to_previous or id(header._element) in seen_headers:
+            continue
+        seen_headers.add(id(header._element))
+        for paragraph in header.paragraphs:
+            if paragraph.text.strip():
+                lines.append(paragraph.text.strip())
 
-    for table in document.tables:
-        for row in table.rows:
-            cells = []
+    for child in document.element.body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            text = Paragraph(child, document).text.strip()
+            if text:
+                lines.append(text)
+        elif tag == "tbl":
+            lines.extend(_docx_table_lines(Table(child, document)))
 
-            for cell in row.cells:
-                if cell.text.strip():
-                    cells.append(cell.text.strip())
-
-            if cells:
-                paragraphs.append(" | ".join(cells))
-
-    return "\n".join(paragraphs).strip()
+    return "\n".join(lines).strip()
 
 
 def extract_txt(path: Path) -> str:
