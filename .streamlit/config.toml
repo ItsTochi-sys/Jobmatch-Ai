@@ -1,0 +1,32 @@
+# JobMatch AI look and feel. No secrets here: passwords live in secrets.toml.
+
+[client]
+# Hide the developer toolbar (Deploy button etc.) for visitors.
+toolbarMode = "minimal"
+
+[theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+baseFontSize = 15
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+headingFontSizes = ["2rem", "1.4rem", "1.15rem", "1rem", "0.95rem", "0.9rem"]
+metricValueFontWeight = 600
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+showWidgetBorder = true
+
+# Follows the visitor's light or dark setting.
+[theme.light]
+primaryColor = "#4F46E5"
+backgroundColor = "#FAFAFA"
+secondaryBackgroundColor = "#F2F2F5"
+textColor = "#18181B"
+borderColor = "#E4E4E7"
+linkColor = "#4F46E5"
+
+[theme.dark]
+primaryColor = "#6366F1"
+backgroundColor = "#0E0E12"
+secondaryBackgroundColor = "#1A1A21"
+textColor = "#ECECF1"
+borderColor = "#2A2A33"
+linkColor = "#A5B4FC"

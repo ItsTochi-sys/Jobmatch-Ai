@@ -55,6 +55,21 @@ st.set_page_config(
 st.html(
     """
     <style>
+    /* Calmer page frame: less empty space on top, readable width. */
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 2.5rem;
+        padding-bottom: 3rem;
+        max-width: 1100px;
+    }
+    @media (max-width: 640px) {
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 1.25rem;
+        }
+    }
+    h1 { letter-spacing: -0.02em; }
+    h2, h3 { letter-spacing: -0.01em; }
+    /* Tabs: a little more room to tap. */
+    [data-baseweb="tab"] { padding-left: 0.25rem; padding-right: 0.25rem; }
     @media (pointer: coarse) {
         input, textarea, select,
         [data-baseweb="select"] *,
