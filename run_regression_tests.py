@@ -25,6 +25,7 @@ TESTS = [
     "tests.test_cover_letter_strictness",
     "tests.test_download_filenames",
     "tests.test_additional_sections",
+    "tests.test_related_evidence",
 ]
 
 

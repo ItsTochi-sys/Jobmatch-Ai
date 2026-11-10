@@ -3634,6 +3634,244 @@ def _related_education_candidate_match(
     return False, []
 
 
+# ============================================================
+# RELATED EVIDENCE (PARTIAL ONLY)
+# ============================================================
+# When nothing on the resume fully meets a requirement, wording that is
+# clearly related still deserves partial credit. Each rule names the kind
+# of requirement and the resume wording that relates to it. These never
+# produce MATCHED, and the evidence quotes the resume line found.
+#
+# Deliberately explicit: counting shared words gave false partials such
+# as "visual" or "services" alone.
+
+_RELATED_EVIDENCE_RULES = (
+    (
+        "teamwork and collaboration",
+        r"\binterpersonal|\bcollaborat|\bteam\s?work|\bteam player"
+        r"|\bpart of a (?:collaborative )?team",
+        r"\bcollaborat\w*|\bteamwork\b|\bcross[- ]functional\b"
+        r"|\bteam members?\b|\bworked (?:closely )?with (?:a |the )?team",
+    ),
+    (
+        "working under deadlines and pressure",
+        r"\bpressure\b|\bdeadlines?\b|\bfast[- ]paced\b|\btime[- ]sensitive\b",
+        r"\bdeadlines?\b|\bfast[- ]paced\b|\bpeak (?:periods|hours|times)\b"
+        r"|\bhigh[- ]volume\b|\btight timelines?\b|\bunder pressure\b",
+    ),
+    (
+        "character posing and animation",
+        r"\bpos(?:e|ing) characters?\b|\bcharacter pos\w*|\bcontrol rigs?\b"
+        r"|\brigging\b|\banimation tools\b",
+        r"\bcharacter pos\w*|\bpos(?:ed|ing) characters?\b|\brigg?ing\b"
+        r"|\bcontrol rigs?\b|\banimat\w*",
+    ),
+    (
+        "feedback",
+        r"\bfeedback\b|\bcritiques?\b",
+        r"\bfeedback\b|\bcritiques?\b",
+    ),
+    (
+        "working independently",
+        r"\bindependent\w*|\bself[- ]starter\b|\bself[- ]motivated\b"
+        r"|\bown initiative\b|\bminimal supervision\b",
+        r"\bindependent\w*|\bself[- ](?:directed|taught|starter|motivated|initiated)\b"
+        r"|\bown initiative\b|\bfreelanc\w*",
+    ),
+    (
+        "learning new tools",
+        r"\btechnical aptitude\b|\bquick(?:ly)? (?:to )?learn"
+        r"|\blearn (?:new )?(?:tools|software|technolog\w*|pipelines)",
+        r"\bself[- ]taught\b|\bquickly learn\w*|\blearn(?:ed|t)\b|\badopt\w*"
+        r"|\bintegrat\w* (?:new|generative|ai)\b|\bexperiment\w*",
+    ),
+    (
+        "improving workflows and techniques",
+        r"\bnew (?:workflows|techniques)\b|\bexplore new\b"
+        r"|\bcontinuous(?:ly)? improv\w*",
+        # Improvement wording, not the bare word "workflows": a cashier
+        # who "supported production workflows" has not explored new ones.
+        r"\bautomat\w*|\bexperiment\w*|\bimprov(?:ed|ing)\b|\bstreamlin\w*"
+        r"|\boptimi[sz]\w*|\b(?:new|ai|enhanced|automated) workflows?\b",
+    ),
+    (
+        "problem solving",
+        r"\bsolution[- ]focused\b|\bproblem[- ]solv\w*|\bsolve (?:issues|problems)\b",
+        r"\bsolv(?:ed|ing)\b|\bproblem[- ]solving\b|\bresolv(?:ed|ing)\b"
+        r"|\bsolutions?\b",
+    ),
+    (
+        "photography and cinematography",
+        r"\b(?:sports? )?(?:photography|cinematography)\b",
+        r"\bphotograph\w*|\bcinematograph\w*",
+    ),
+)
+
+_MAX_EVIDENCE_LENGTH = 140
+
+
+def _resume_evidence_lines(profile: Dict[str, Any]) -> List[str]:
+    """Readable resume lines to quote as evidence, in resume order."""
+
+    lines: List[str] = []
+
+    summary = str(profile.get("summary", "") or "")
+    lines.extend(
+        part.strip()
+        for part in re.split(r"(?<=[.!?])\s+", summary)
+        if part.strip()
+    )
+
+    for experience in profile.get("experience", []) or []:
+        if isinstance(experience, dict):
+            for field in ("responsibilities", "achievements"):
+                lines.extend(
+                    str(value)
+                    for value in experience.get(field, []) or []
+                )
+
+    for project in profile.get("projects", []) or []:
+        if isinstance(project, dict):
+            description = str(project.get("description", "") or "")
+            lines.extend(
+                part.strip()
+                for part in re.split(r"(?<=[.!?])\s+", description)
+                if part.strip()
+            )
+
+    for education in profile.get("education", []) or []:
+        if isinstance(education, dict):
+            lines.extend(str(value) for value in education.get("details", []) or [])
+
+    lines.extend(additional_section_lines(profile, include_headings=False))
+    lines.extend(str(skill) for skill in profile.get("skills", []) or [])
+
+    return [line.strip() for line in lines if line and line.strip()]
+
+
+def _quote(line: str) -> str:
+    line = " ".join(line.split())
+    if len(line) > _MAX_EVIDENCE_LENGTH:
+        line = line[: _MAX_EVIDENCE_LENGTH - 1].rstrip() + "\u2026"
+    return f'"{line}"'
+
+
+def _related_evidence_partial(
+    requirement_text: str,
+    profile: Dict[str, Any],
+) -> Tuple[str, List[str], str] | None:
+    """PARTIAL with quoted resume lines when related wording is found."""
+
+    if _get_required_years(requirement_text) is not None:
+        return None   # a stated duration needs real evidence of it
+
+    if _requirement_is_likely_sensitive(requirement_text):
+        return None
+
+    requirement = _normalize_text(requirement_text)
+    lines = _resume_evidence_lines(profile)
+
+    topics: List[str] = []
+    quotes: List[str] = []
+
+    for topic, requirement_pattern, resume_pattern in _RELATED_EVIDENCE_RULES:
+        if not re.search(requirement_pattern, requirement):
+            continue
+        for line in lines:
+            if re.search(resume_pattern, _normalize_text(line)):
+                topics.append(topic)
+                quote = _quote(line)
+                if quote not in quotes:
+                    quotes.append(quote)
+                break
+
+    if not topics:
+        return None
+
+    return (
+        "PARTIAL",
+        [f"Related: {quote}" for quote in quotes[:2]],
+        (
+            "The resume shows related experience ("
+            + ", ".join(topics)
+            + ") but does not state this requirement directly."
+        ),
+    )
+
+
+# Families of related study fields. A credential in the same family as a
+# field the job names counts as partial: related, not the field named.
+_EDUCATION_FIELD_FAMILIES = (
+    (
+        "creative and media",
+        (
+            "photography", "film", "art", "arts", "design", "animation",
+            "visual effects", "vfx", "cinematography", "media",
+            "graphic design", "fine arts", "multimedia", "game design",
+            "digital media", "illustration",
+        ),
+    ),
+    (
+        "computing",
+        (
+            "information technology", "computer science",
+            "information systems", "computer information systems",
+            "software engineering", "computer engineering",
+            "business technology management",
+        ),
+    ),
+    (
+        "business",
+        (
+            "business administration", "business", "commerce",
+            "accounting", "accountancy", "finance", "economics",
+            "management",
+        ),
+    ),
+)
+
+
+def _related_field_education(
+    requirement_text: str,
+    profile: Dict[str, Any],
+) -> Tuple[str, List[str], str] | None:
+    """PARTIAL when the resume's education is in a field related to one
+    the job names (e.g. a Visual Effects diploma for a Photography, Film,
+    Art or Design degree)."""
+
+    def plain_words(text: str) -> str:
+        # " degree in photography film art design ... " (no punctuation,
+        # so "Photography," still matches " photography ").
+        return " " + " ".join(re.findall(r"[a-z0-9]+", str(text).lower())) + " "
+
+    requirement = plain_words(requirement_text)
+
+    for family, fields in _EDUCATION_FIELD_FAMILIES:
+        if not any(f" {field} " in requirement for field in fields):
+            continue
+        for education in profile.get("education", []) or []:
+            if not isinstance(education, dict):
+                continue
+            program = str(
+                education.get("program", "")
+                or education.get("degree", "")
+                or ""
+            ).strip()
+            text = plain_words(program)
+            if program and any(f" {field} " in text for field in fields):
+                return (
+                    "PARTIAL",
+                    [f"Related: {_quote(program)}"],
+                    (
+                        f"The resume shows study in a related {family} "
+                        "field, but not the qualification or field the "
+                        "job names."
+                    ),
+                )
+
+    return None
+
+
 def _classify_generic_requirement(
     requirement: Dict[str, Any],
     profile: Dict[str, Any],
@@ -3781,6 +4019,14 @@ def _classify_generic_requirement(
                     "by the job context."
                 ),
             )
+
+        related = _related_field_education(
+            requirement_text,
+            profile,
+        )
+
+        if related is not None:
+            return related
 
         return (
             "MISSING",
@@ -3965,6 +4211,28 @@ def _classify_generic_requirement(
                         "experience with them is not shown."
                     ),
                 )
+
+    # A degree/diploma requirement filed under another category (the
+    # analyzer sometimes lists "Degree in Photography, Film, Art..." as a
+    # preferred skill) still gets the related-field check.
+    if re.search(
+        r"\b(?:degree|diploma|bachelor\w*|master\w*|certificate)\b",
+        _normalize_text(requirement_text),
+    ):
+        related = _related_field_education(
+            requirement_text,
+            profile,
+        )
+        if related is not None:
+            return related
+
+    if str(category or "").strip().lower() not in ("certification", "location"):
+        related = _related_evidence_partial(
+            requirement_text,
+            profile,
+        )
+        if related is not None:
+            return related
 
     return (
         "MISSING",
