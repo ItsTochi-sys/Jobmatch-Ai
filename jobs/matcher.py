@@ -408,7 +408,16 @@ def _generic_requirement_from_text(
 _NON_QUALIFICATION_PATTERNS = (
     re.compile(r"\brequired to report\b.{0,60}\bvaccines?\b", re.IGNORECASE),
     re.compile(r"\bmust apply (?:online|through|via)\b", re.IGNORECASE),
-    re.compile(r"\b(?:internal|external) career portal\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:internal|external) (?:career|careers|job|jobs) (?:portal|site|board|page)\b",
+        re.IGNORECASE,
+    ),
+    # Instructions for current employees ("If you are an employee of
+    # Intact or belairdirect, please apply ... on Internal Career Site").
+    re.compile(
+        r"\bif you are (?:an? )?(?:current |existing )?(?:employee|team member|staff)\b",
+        re.IGNORECASE,
+    ),
     re.compile(
         r"^\s*physical ability to perform (?:the )?(?:essential )?duties\b",
         re.IGNORECASE,
@@ -513,6 +522,13 @@ def _remove_near_duplicate_requirements(
                 kept_cores.add(core)
 
     return kept
+
+
+# "is an asset", "would be an advantage", "is a plus", "nice to have".
+_ASSET_WORDING = (
+    r"\b(?:an? )?assets?\b|\badvantage(?:ous)?\b|\bis a plus\b"
+    r"|\bnice to have\b|\bpreferred\b|\bdesirable\b"
+)
 
 
 _CORE_FILLER = {"a", "an", "the", "of", "in", "with", "and", "or", "to", "for"}
@@ -675,12 +691,17 @@ _PERSONAL_QUALITY_CUES = re.compile(
     r"|\blearn new\b|\bpriorit\w*|\bwork ethic\b|\bpositive\b|\badaptab\w*"
     r"|\bflexib\w*|\bunder pressure\b|\battention to detail\b"
     r"|\bdetail[- ]oriented\b|\bproactive\w*|\bsolution[- ]focused\b"
-    r"|\bpassion\w*"
+    # "integrity" only as a personal trait: "Data integrity" is a skill.
+    r"|\bpassion\w*|\bprofessionalism\b|\baccountab\w*"
+    r"|\b(?:proven|personal|high|honesty and|strong) integrity\b|\bintegrity and\b"
+    r"|\bcourte\w*|\bresponsive\w*|\bforward[- ]think\w*|\bresults[- ]driven\b"
+    r"|\bagile\b|\boriented\b|\bself[- ]starter\b|\bminimal supervision\b"
 )
 
 # Anything concrete keeps an item a real requirement.
 _CONCRETE_REQUIREMENT = re.compile(
-    r"\bexperience\b|\bexperienced\b|\byears?\b|\bdegree\b|\bdiploma\b"
+    r"\bexperience\b|\bexperienced\b|\byears?\b|\bdiploma\b"
+    r"|\bdegree (?:in|or)\b|\b(?:university|college|bachelor'?s?|master'?s?) degree\b"
     r"|\bcertif\w*|\blicen[cs]\w*|\bbachelor\w*|\bmaster'?s\b"
 )
 
@@ -999,7 +1020,10 @@ def build_canonical_requirements(
             _generic_requirement_from_text(
                 text,
                 "education",
-                "required",
+                # "Degree or Diploma in IT ... would be an advantage"
+                "preferred"
+                if re.search(_ASSET_WORDING, text.lower())
+                else "required",
             )
         )
 
@@ -1088,7 +1112,8 @@ def build_canonical_requirements(
                     "organization",
                     "skill",
                     "required",
-                    "Organization",
+                    # The posting's own wording, not a short label.
+                    text,
                     2,
                 )
             )
@@ -1383,6 +1408,26 @@ def build_canonical_requirements(
         if not _is_non_qualification_text(r.get("requirement", ""))
     ]
     deduplicated = _remove_near_duplicate_requirements(deduplicated)
+
+    # Certifications the posting lists (the analyzer files them separately)
+    # count too, unless an existing requirement already says the same.
+    for certification in profile.get("certifications", []) or []:
+        text = str(certification).strip()
+        if not text or _is_non_qualification_text(text):
+            continue
+        lowered = text.lower()
+        if any(
+            lowered in str(r.get("requirement", "")).lower()
+            or str(r.get("requirement", "")).lower() in lowered
+            for r in deduplicated
+        ):
+            continue
+        importance = (
+            "preferred" if re.search(_ASSET_WORDING, lowered) else "required"
+        )
+        deduplicated.append(
+            _generic_requirement_from_text(text, "certification", importance)
+        )
 
     # Every work-eligibility statement ("Must be eligible to work in
     # Canada", "No Canadian work experience required however must be

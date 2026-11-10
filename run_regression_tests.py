@@ -30,6 +30,7 @@ TESTS = [
     "tests.test_one_page_resume",
     "tests.test_answer_lines",
     "tests.test_intact_resume",
+    "tests.test_posting_sections",
 ]
 
 

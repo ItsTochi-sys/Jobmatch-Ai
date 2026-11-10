@@ -7,6 +7,16 @@ from ai.qwen import (
     model_options,
 )
 from jobs.schema import JobProfile
+from jobs.posting_sections import (
+    PREFERRED,
+    QUALIFICATIONS,
+    REQUIREMENT_SECTIONS,
+    has_requirement_sections,
+    labelled_posting,
+    section_lines,
+    split_posting,
+    trace_requirement,
+)
 
 
 # Model host, context size, output cap and timeout are shared with the
@@ -958,6 +968,66 @@ def _build_deterministic_requirements(
 # MAIN ANALYZER
 # =============================================================
 
+def _keep_traceable_requirements(data: dict, labelled) -> dict:
+    """Drop requirements that do not come from a QUALIFICATIONS or
+    PREFERRED line of the posting; mark those from PREFERRED as preferred.
+    """
+
+    def origin(text):
+        traced = trace_requirement(text, labelled)
+        if traced and traced[0] in REQUIREMENT_SECTIONS:
+            return traced[0]
+        return None
+
+    required_skills, preferred_skills = [], list(data.get("preferred_skills", []))
+    for skill in data.get("required_skills", []):
+        section = origin(skill)
+        if section == QUALIFICATIONS:
+            required_skills.append(skill)
+        elif section == PREFERRED:
+            preferred_skills.append(skill)
+    data["required_skills"] = required_skills
+    data["preferred_skills"] = [
+        skill for skill in dict.fromkeys(preferred_skills) if origin(skill)
+    ]
+
+    for field in ("required_experience", "education_requirements", "certifications"):
+        data[field] = [item for item in data.get(field, []) if origin(item)]
+
+    kept = []
+    for requirement in data.get("requirements", []):
+        text = str(requirement.get("requirement", ""))
+        section = origin(text)
+        if section is None:
+            continue
+        # From a PREFERRED block, or worded as one ("is an asset",
+        # "would be an advantage") inside a qualifications list.
+        if section == PREFERRED or re.search(
+            r"\b(?:an? )?assets?\b|\badvantage(?:ous)?\b|\bis a plus\b"
+            r"|\bnice to have\b|\bpreferred\b|\bdesirable\b",
+            text.lower(),
+        ):
+            requirement["importance"] = "preferred"
+        kept.append(requirement)
+    data["requirements"] = kept
+
+    # The same for plain skill strings.
+    asset = re.compile(
+        r"\b(?:an? )?assets?\b|\badvantage(?:ous)?\b|\bis a plus\b"
+        r"|\bnice to have\b|\bdesirable\b",
+        re.IGNORECASE,
+    )
+    still_required = []
+    for skill in data["required_skills"]:
+        if asset.search(str(skill)):
+            data["preferred_skills"].append(skill)
+        else:
+            still_required.append(skill)
+    data["required_skills"] = still_required
+
+    return data
+
+
 def analyze_job_description(
     job_text: str,
 ) -> JobProfile:
@@ -967,6 +1037,30 @@ def analyze_job_description(
         raise ValueError(
             "Job description is empty."
         )
+
+    # Read the posting by section first: requirements may only come from
+    # its qualification parts, not from pay, company, equal-opportunity
+    # or application notes.
+    labelled = split_posting(job_text)
+    structured = has_requirement_sections(labelled)
+    posting_for_model = (
+        labelled_posting(labelled) if structured else job_text
+    )
+    section_rules = (
+        """
+- The job description is divided into [SECTION: ...] blocks.
+- Take requirements, skills, experience, education and certifications
+  ONLY from the QUALIFICATIONS and PREFERRED blocks. Everything in a
+  PREFERRED block is preferred.
+- Take responsibilities from the RESPONSIBILITIES block.
+- Never take a requirement from BENEFITS, COMPANY, EQUAL OPPORTUNITY,
+  APPLICATION or INTRO blocks (pay, schedules, start dates, internal
+  applicant instructions and diversity statements are not requirements).
+- Read every QUALIFICATIONS and PREFERRED line; each bullet there is one
+  requirement."""
+        if structured
+        else ""
+    )
 
     prompt = f"""
 Analyze the following complete job description.
@@ -1030,6 +1124,7 @@ Rules:
 - Do not invent synonyms.
 - Treat every bullet under sections such as Qualifications, Knowledge & Abilities, Skills or Requirements as its own requirement object. Use category skill unless it is clearly experience, education or certification, and importance required unless the posting says preferred.
 - Do not create requirement objects for benefits, application instructions, onboarding or health-policy notices, or equal-opportunity statements.
+{section_rules}
 
 Allowed requirement categories:
 
@@ -1051,7 +1146,7 @@ JOB DESCRIPTION:
 
 ---------------- JOB START ----------------
 
-{job_text}
+{posting_for_model}
 
 ----------------- JOB END -----------------
 
@@ -1251,7 +1346,9 @@ JOB DESCRIPTION:
 
     deterministic_requirements = (
         _build_deterministic_requirements(
-            job_text
+            "\n".join(section_lines(labelled, REQUIREMENT_SECTIONS))
+            if structured
+            else job_text
         )
     )
 
@@ -1300,6 +1397,9 @@ JOB DESCRIPTION:
             data["requirements"].append(
                 requirement
             )
+
+    if structured:
+        data = _keep_traceable_requirements(data, labelled)
 
     # =========================================================
     # PYDANTIC VALIDATION
