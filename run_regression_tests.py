@@ -23,6 +23,7 @@ TESTS = [
     "tests.test_resume_generation_fixes",
     "tests.test_review_bug_fixes",
     "tests.test_cover_letter_strictness",
+    "tests.test_download_filenames",
 ]
 
 

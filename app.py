@@ -27,6 +27,7 @@ from resume.generator import generate_tailored_resume
 from cover_letter.generator import generate_cover_letter
 from documents.pdf import generate_resume_pdf
 from documents.cover_letter_pdf import generate_cover_letter_pdf
+from documents.filenames import document_filename
 from feedback.service import (
     KINDS as FEEDBACK_KINDS,
     MAX_EMAIL as FEEDBACK_MAX_EMAIL,
@@ -312,6 +313,17 @@ def save_uploaded_file(uploaded_file) -> Path:
         )
 
         return Path(temp_file.name)
+
+
+def download_filename(kind: str) -> str:
+    """Firstname_Lastname_Jobrole_Resume.pdf / ..._Coverletter.pdf"""
+    resume = st.session_state.resume_profile or {}
+    job = st.session_state.job_profile or {}
+    return document_filename(
+        candidate_name=(resume.get("contact") or {}).get("name", ""),
+        job_title=job.get("job_title", ""),
+        kind=kind,
+    )
 
 
 def clear_generated_documents():
@@ -1852,7 +1864,7 @@ def render_documents() -> None:
             st.download_button(
                 "Download Tailored Resume (PDF)",
                 data=st.session_state.generated_resume_pdf,
-                file_name="tailored_resume.pdf",
+                file_name=download_filename("resume"),
                 mime="application/pdf",
                 key="download_tailored_resume_button",
                 width="stretch",
@@ -1923,7 +1935,7 @@ def render_documents() -> None:
             st.download_button(
                 "Download Cover Letter (PDF)",
                 data=st.session_state.generated_cover_letter_pdf,
-                file_name="tailored_cover_letter.pdf",
+                file_name=download_filename("cover_letter"),
                 mime="application/pdf",
                 key="download_tailored_cover_letter_button",
                 width="stretch",
