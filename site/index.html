@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobMatch AI</title>
+  <meta name="description" content="Compare a resume with a job posting, see which requirements it really supports, and get a tailored resume and cover letter without invented experience.">
+  <meta property="og:title" content="JobMatch AI">
+  <meta property="og:description" content="See how well a resume really matches a job, with evidence, and get honest tailored documents. Runs on a local AI model.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#FAFAFA">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FAFAFA;
+      --surface: #FFFFFF;
+      --surface-2: #F2F2F5;
+      --text: #18181B;
+      --muted: #52525B;
+      --faint: #71717A;
+      --border: #E4E4E7;
+      --accent: #4F46E5;
+      --accent-soft: #EEF2FF;
+      --accent-ink: #3730A3;
+      --good: #15803D;
+      --good-soft: #DCFCE7;
+      --warn: #A16207;
+      --warn-soft: #FEF3C7;
+      --bad: #B91C1C;
+      --bad-soft: #FEE2E2;
+      --radius: 14px;
+      --shadow: 0 1px 2px rgba(24, 24, 27, .04), 0 8px 24px rgba(24, 24, 27, .06);
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    a { color: var(--accent); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+    /* Header */
+    header {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(250, 250, 250, .85);
+      backdrop-filter: saturate(180%) blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; color: var(--text); text-decoration: none; letter-spacing: -.01em; }
+    .nav-links { display: flex; gap: 24px; font-size: 14px; }
+    .nav-links a { color: var(--muted); text-decoration: none; }
+    .nav-links a:hover { color: var(--text); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 20px; border-radius: 10px; font-weight: 600; font-size: 15px;
+      text-decoration: none; border: 1px solid transparent; transition: background .15s, border-color .15s;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #4338CA; }
+    .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover { border-color: #D4D4D8; }
+
+    /* Hero */
+    .hero { padding: 72px 0 56px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; }
+    .eyebrow { display: inline-block; font-size: 13px; font-weight: 600; color: var(--accent-ink); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; }
+    h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.08; letter-spacing: -.03em; margin: 16px 0 16px; }
+    .lead { font-size: 18px; color: var(--muted); margin: 0 0 28px; max-width: 34em; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .note { font-size: 13px; color: var(--faint); margin-top: 14px; max-width: 34em; }
+
+    /* Example result card */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .demo { padding: 22px; }
+    .demo-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .demo-label { font-size: 13px; color: var(--faint); }
+    .tag { font-size: 11px; font-weight: 600; color: var(--faint); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; }
+    .score { font-size: 56px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin: 4px 0 6px; }
+    .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+    .b-good { color: var(--good); background: var(--good-soft); }
+    .b-warn { color: var(--warn); background: var(--warn-soft); }
+    .b-bad { color: var(--bad); background: var(--bad-soft); }
+    .sub { font-size: 14px; color: var(--muted); margin: 10px 0 16px; }
+    .bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-bottom: 18px; }
+    .bar span { display: block; height: 100%; width: 78%; background: var(--accent); border-radius: 999px; }
+    .reqs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .reqs li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; font-size: 14px; }
+    .reqs .ev { grid-column: 1 / -1; font-size: 12.5px; color: var(--faint); margin-top: -4px; }
+
+    /* Sections */
+    section { padding: 56px 0; }
+    .section-head { max-width: 640px; margin-bottom: 32px; }
+    h2 { font-size: clamp(26px, 3.4vw, 34px); letter-spacing: -.02em; line-height: 1.2; margin: 0 0 10px; }
+    .section-head p { color: var(--muted); margin: 0; font-size: 17px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .feature { padding: 22px; }
+    .feature .icon { font-size: 22px; width: 42px; height: 42px; display: grid; place-items: center; background: var(--accent-soft); border-radius: 10px; margin-bottom: 14px; }
+    .feature h3 { font-size: 16px; margin: 0 0 6px; letter-spacing: -.01em; }
+    .feature p { font-size: 14.5px; color: var(--muted); margin: 0; }
+
+    .steps { counter-reset: step; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .step { padding: 22px; position: relative; }
+    .step::before {
+      counter-increment: step; content: counter(step);
+      display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px;
+      background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; margin-bottom: 12px;
+    }
+    .step h3 { font-size: 16px; margin: 0 0 6px; }
+    .step p { font-size: 14.5px; color: var(--muted); margin: 0; }
+
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .panel { padding: 26px; }
+    .panel h3 { margin: 0 0 10px; font-size: 18px; letter-spacing: -.01em; }
+    .panel ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
+    .panel li { margin: 6px 0; }
+    .panel p { color: var(--muted); font-size: 15px; margin: 0 0 12px; }
+
+    .try { text-align: center; padding: 44px 24px; }
+    .try h2 { margin-bottom: 8px; }
+    .try p { color: var(--muted); margin: 0 auto 24px; max-width: 36em; }
+    .try .cta { justify-content: center; }
+
+    footer { border-top: 1px solid var(--border); padding: 28px 0 40px; color: var(--faint); font-size: 14px; }
+    .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+    footer a { color: var(--muted); }
+
+    @media (max-width: 880px) {
+      .hero { grid-template-columns: 1fr; padding: 44px 0 32px; gap: 32px; }
+      .grid, .steps { grid-template-columns: 1fr 1fr; }
+      .split { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .wrap { padding: 0 16px; }
+      .nav-links { display: none; }
+      .grid, .steps { grid-template-columns: 1fr; }
+      section { padding: 40px 0; }
+      .cta .btn { flex: 1 1 100%; }
+      .score { font-size: 48px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top"><span aria-hidden="true">🎯</span> JobMatch AI</a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#try">Try it</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap hero">
+      <div>
+        <span class="eyebrow">Resume × job posting, honestly compared</span>
+        <h1>See how well your resume really matches the job.</h1>
+        <p class="lead">JobMatch AI reads your resume and a job posting, shows which requirements your resume actually backs up, and helps you write a tailored resume and cover letter without inventing experience.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://jobmatch.tail5f2f5b.ts.net/" rel="noopener">Open the live demo</a>
+          <a class="btn btn-secondary" href="#how">How it works</a>
+        </div>
+        <p class="note">The demo runs on the maker's own computer and is password protected, so it's online only while that computer is on. Ask the maker for the password.</p>
+      </div>
+
+      <div class="card demo" role="img" aria-label="Example result: 78 percent overall match, with matched, partially matched and missing requirements">
+        <div class="demo-top">
+          <span class="demo-label">Overall match · Compositor at Example Studio</span>
+          <span class="tag">Example</span>
+        </div>
+        <div class="score">78%</div>
+        <span class="badge b-good">Good match</span>
+        <p class="sub">Required <strong>82%</strong> · Preferred <strong>64%</strong></p>
+        <div class="bar"><span></span></div>
+        <ul class="reqs">
+          <li><span>3+ years compositing in Nuke</span><span class="badge b-good">Matched</span>
+            <span class="ev">“Composited 120+ shots in Nuke for feature work, 2021–2025”</span></li>
+          <li><span>Experience with Houdini FX</span><span class="badge b-warn">Partial</span>
+            <span class="ev">“Built simple pyro and particle setups in Houdini”</span></li>
+          <li><span>Shotgrid pipeline experience</span><span class="badge b-bad">Missing</span>
+            <span class="ev">Not mentioned in the resume yet</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Built to be useful, not flattering</h2>
+          <p>Every score comes with the resume lines behind it, so you can see exactly what counts and what's missing.</p>
+        </div>
+        <div class="grid">
+          <div class="card feature">
+            <div class="icon" aria-hidden="true">📄</div>
+            <h3>Reads real resumes</h3>
+            <p>PDF, DOCX or TXT, including designed PDFs with ligatures, glued lines and oddly spaced headings. Extra sections like awards are kept word for word.</p>
+          </div>
+          <div class="card feature">
+            <div class="icon" aria-hidden="true">🧾</div>
+            <h3>Requirements, not fluff</h3>
+            <p>Job postings are split into sections, and requirements come only from the qualifications, not the company blurb or the benefits.</p>
+          </div>
+          <div class="card feature">
+            <div class="icon" aria-hidden="true">🔍</div>
+            <h3>Evidence for every match</h3>
+            <p>Each requirement is marked matched, partially matched, missing or unknown, with the resume lines that support it.</p>
+          </div>
+          <div class="card feature">
+            <div class="icon" aria-hidden="true">🧠</div>
+            <h3>Understands meaning</h3>
+            <p>Meaning-based matching means “compositing in Nuke” can support a requirement worded differently.</p>
+          </div>
+          <div class="card feature">
+            <div class="icon" aria-hidden="true">📈</div>
+            <h3>Improve your match</h3>
+            <p>Describe experience your resume leaves out, and see the score recalculated with a before-and-after comparison.</p>
+          </div>
+          <div class="card feature">
+            <div class="icon" aria-hidden="true">✍️</div>
+            <h3>Honest tailored documents</h3>
+            <p>A one-page resume and a cover letter as PDFs. Every claim is checked against your resume and answers, so nothing is made up.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>How it works</h2>
+          <p>About 30 seconds from upload to results.</p>
+        </div>
+        <div class="steps">
+          <div class="card step">
+            <h3>Upload and paste</h3>
+            <p>Upload your resume and paste the full job description, then press <strong>Analyze match</strong>.</p>
+          </div>
+          <div class="card step">
+            <h3>Review the match</h3>
+            <p>See your overall score, the biggest gaps, and the evidence for every requirement. Add experience your resume leaves out.</p>
+          </div>
+          <div class="card step">
+            <h3>Download your documents</h3>
+            <p>Generate a tailored one-page resume and cover letter as PDFs, grounded in what you've actually done.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <div class="wrap split">
+        <div class="card panel">
+          <h3>🔒 Private by design</h3>
+          <ul>
+            <li>Resumes and job posts are processed by a local AI model (Qwen, via Ollama) on the maker's computer. Nothing is sent to an AI company.</li>
+            <li>Uploaded files and generated PDFs are temporary and deleted right after use.</li>
+            <li>Each visitor's results stay in their own browser session.</li>
+          </ul>
+        </div>
+        <div class="card panel">
+          <h3>👤 About the maker</h3>
+          <p><strong>Jaswanth Gogineni</strong>, 3D visual effects and cinematic artist in Burnaby, BC, Canada. JobMatch AI is a personal project to make job applications more honest and less guesswork.</p>
+          <p>Designed and developed with help from AI assistants (ChatGPT and Claude) for planning, code, debugging and testing.</p>
+          <a href="https://jaswanthbabugogineni.artstation.com" rel="noopener">See the portfolio →</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="try">
+      <div class="wrap">
+        <div class="card try">
+          <h2>Try it on your next application</h2>
+          <p>Open the live demo with the password from the maker. If it doesn't load, the computer running it is probably off. Try again later.</p>
+          <div class="cta">
+            <a class="btn btn-primary" href="https://jobmatch.tail5f2f5b.ts.net/" rel="noopener">Open the live demo</a>
+            <a class="btn btn-secondary" href="https://jaswanthbabugogineni.artstation.com" rel="noopener">Contact the maker</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span>© 2026 Jaswanth Gogineni · MIT License</span>
+      <span>Built with Streamlit and a local Qwen model</span>
+    </div>
+  </footer>
+</body>
+</html>

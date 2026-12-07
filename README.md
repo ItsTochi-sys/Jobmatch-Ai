@@ -180,6 +180,13 @@ To share it from your own computer with a public HTTPS link and a password, see
 [README_SHARING.md](README_SHARING.md). The link works only while the computer is
 on and the sharing script is running.
 
+## Project website
+
+A static landing page for the project lives in [site/](site/) and is hosted on
+Vercel at <https://jobmatch-ai-gray.vercel.app>. It does not run the app; its
+"Open the live demo" button links to the shared copy. To publish changes, run
+`vercel deploy --prod` from the `site` folder.
+
 ## License
 
 [MIT](LICENSE) © 2026 Jaswanth Gogineni
