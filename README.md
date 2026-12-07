@@ -178,3 +178,7 @@ Update-JobMatch.ps1     Tests, commits, pushes and restarts running copies (Wind
 To share it from your own computer with a public HTTPS link and a password, see
 [README_SHARING.md](README_SHARING.md). The link works only while the computer is
 on and the sharing script is running.
+
+## License
+
+[MIT](LICENSE) © 2026 Jaswanth Gogineni
