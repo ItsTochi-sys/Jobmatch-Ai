@@ -50,6 +50,7 @@ data/rematch_result.json
 # Private working notes and local state
 # ---------------------------------------------------------------
 .handoff_file_state.json
+Copy-Chat-Handoff.ps1
 CHAT_HANDOFF*.md
 PROGRESS_LOG.md
 

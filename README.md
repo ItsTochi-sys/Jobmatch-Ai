@@ -137,7 +137,8 @@ gmail_app_password = "abcd efgh ijkl mnop"   # a Google App Password, not your G
 ```
 
 This runs the regression suite listed in `run_regression_tests.py` and stops at
-the first failure. Each test can also be run on its own, for example
+the first failure. GitHub runs the same suite on every push
+([.github/workflows/tests.yml](.github/workflows/tests.yml)). Each test can also be run on its own, for example
 `python -m tests.test_matcher`. The tests use fictional resumes and do not need
 Ollama.
 

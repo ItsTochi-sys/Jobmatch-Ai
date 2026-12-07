@@ -1,0 +1,18 @@
+# Store text files with LF line endings in the repository, and check them
+# out with LF on every system, so the files are the same on Windows, macOS
+# and Linux and git stops warning about line-ending conversion.
+* text=auto eol=lf
+
+# Windows-only scripts keep Windows line endings.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Never touch binary files.
+*.pdf  binary
+*.docx binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
