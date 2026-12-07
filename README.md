@@ -184,8 +184,9 @@ on and the sharing script is running.
 
 A static landing page for the project lives in [site/](site/) and is hosted on
 Vercel at <https://jobmatch-ai-gray.vercel.app>. It does not run the app; its
-"Open the live demo" button links to the shared copy. To publish changes, run
-`vercel deploy --prod` from the `site` folder.
+"Open the live demo" button links to the shared copy. Vercel is connected to
+this repository: a push to `main` that changes `site/` redeploys the page, and
+pushes that only touch the app are skipped.
 
 ## License
 
