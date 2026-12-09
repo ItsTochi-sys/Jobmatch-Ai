@@ -33,6 +33,7 @@ TESTS = [
     "tests.test_intact_resume",
     "tests.test_posting_sections",
     "tests.test_spaced_headings_and_list_items",
+    "tests.test_upload_guard",
 ]
 
 # Tests that check results against the owner's own parsed resume. Those

@@ -25,6 +25,13 @@ from resume.extractor import (
     extract_resume_profile,
 )
 from resume.parser import extract_resume_text
+from security.access import open_access_until
+from security.upload_guard import (
+    UploadRejected,
+    allow_attempt,
+    log_security_event,
+    save_checked_upload,
+)
 
 from resume.generator import generate_tailored_resume
 from cover_letter.generator import generate_cover_letter
@@ -269,6 +276,9 @@ def _require_password() -> None:
     if os.environ.get("JOBMATCH_LOCAL_ONLY", "").strip() == "1":
         return
 
+    if open_access_until() is not None:
+        return
+
     expected = _configured_password()
     if not expected or st.session_state.get("access_granted"):
         return
@@ -341,23 +351,15 @@ def display_copy(value):
 
 def save_uploaded_file(uploaded_file) -> Path:
     """
-    Save a Streamlit UploadedFile to a temporary file.
+    Save a Streamlit UploadedFile to a temporary file, after the safety
+    checks in security/upload_guard.py (type, structure, antivirus).
+    Raises UploadRejected if the file is not safe to open.
     """
 
-    suffix = Path(
-        uploaded_file.name
-    ).suffix.lower()
-
-    with tempfile.NamedTemporaryFile(
-        delete=False,
-        suffix=suffix,
-    ) as temp_file:
-
-        temp_file.write(
-            uploaded_file.getbuffer()
-        )
-
-        return Path(temp_file.name)
+    return save_checked_upload(
+        uploaded_file.name,
+        bytes(uploaded_file.getbuffer()),
+    )
 
 
 def download_filename(kind: str) -> str:
@@ -2256,6 +2258,21 @@ if analyze_button:
     if (
         uploaded_resume is not None
         and not st.session_state.resume_error
+        and not allow_attempt(
+            st.session_state.setdefault("upload_attempts", []),
+            time.time(),
+        )
+    ):
+
+        log_security_event("rate limited", "too many uploads in one session")
+        st.session_state.resume_error = (
+            "You've analyzed several resumes in a short time. Please wait a "
+            "few minutes and try again."
+        )
+
+    if (
+        uploaded_resume is not None
+        and not st.session_state.resume_error
     ):
 
         temp_path = None
@@ -2302,8 +2319,11 @@ if analyze_button:
         except Exception as exc:
 
             # Visitors get a plain message; the technical reason goes to a
-            # local log (never the resume's content).
-            log_app_error("resume processing", exc)
+            # local log (never the resume's content). Files rejected by the
+            # safety checks look the same to visitors and are logged in
+            # data/logs/security.log instead.
+            if not isinstance(exc, UploadRejected):
+                log_app_error("resume processing", exc)
             st.session_state.resume_error = (
                 "Sorry, we couldn't read this resume. Please try again, or "
                 "upload it as a PDF exported from Word or Google Docs, or as "

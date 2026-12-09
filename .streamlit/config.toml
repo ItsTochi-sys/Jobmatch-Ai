@@ -1,5 +1,10 @@
 # JobMatch AI look and feel. No secrets here: passwords live in secrets.toml.
 
+[server]
+# Largest upload accepted, in MB. Resumes are far smaller; the upload
+# checks in security/upload_guard.py enforce the same limit.
+maxUploadSize = 10
+
 [client]
 # Hide the developer toolbar (Deploy button etc.) for visitors.
 toolbarMode = "minimal"

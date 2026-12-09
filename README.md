@@ -155,11 +155,13 @@ candidate/              Candidate answers that update requirements and re-match
 cover_letter/           Cover letter generation and claim checks
 documents/              PDF output for the resume and cover letter
 feedback/               Feedback storage and optional Gmail sending
+security/               Upload safety checks and the open-access window
 config/                 App settings and the About text
 tests/                  Regression tests (fictional data)
 scripts/                Evaluation scripts for matching quality
 data/                   Sample job postings and evaluation sets
 Start-PublicDemo.ps1    Starts the password-protected public copy (Windows)
+Open-PublicDemo.ps1     Lets everyone in without the password for a set time
 Update-JobMatch.ps1     Tests, commits, pushes and restarts running copies (Windows)
 ```
 
@@ -167,6 +169,8 @@ Update-JobMatch.ps1     Tests, commits, pushes and restarts running copies (Wind
 
 - Resumes and job posts are processed by the local Ollama model. Nothing is sent
   to an external AI service.
+- Every upload is checked before it is opened: real file type, no macros or
+  scripts, and a Microsoft Defender scan. See [README_SHARING.md](README_SHARING.md).
 - Uploaded files and generated PDFs are written only to temporary files and
   deleted right after use. Each visitor's results stay in their own browser
   session.

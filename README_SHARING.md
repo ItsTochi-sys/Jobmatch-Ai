@@ -51,6 +51,36 @@ Visitors must enter a password first.
    the clipboard. Send that link and the password.
 3. Press **Ctrl+C** or close the window to take the link offline.
 
+## Opening it to everyone for a while
+
+To let anyone use the shared copy without the password, run in PowerShell
+from the project folder:
+
+```powershell
+.\Open-PublicDemo.ps1            # open for 24 hours
+.\Open-PublicDemo.ps1 -Status    # is it open, and for how long?
+.\Open-PublicDemo.ps1 -Close     # ask for the password again now
+```
+
+It takes effect at once, with no restart, and the password comes back by
+itself when the time is up. `Start-PublicDemo` must still be running.
+
+## Uploaded files are checked
+
+Every uploaded resume is checked before the app opens it, whether or not the
+password is on (see `security/upload_guard.py`):
+
+- at most 10 MB, and only PDF, DOCX or TXT whose contents really are that type;
+- no active content: PDF JavaScript, launch actions, embedded files or XFA
+  forms; Word macros, ActiveX, embedded programs, remote templates, XML entity
+  tricks or zip bombs;
+- a Microsoft Defender scan of the saved file;
+- at most 10 uploads per visitor session every 10 minutes.
+
+Visitors only ever see the usual "couldn't read this resume" message. Each
+rejection is written to `data/logs/security.log` with the file's size and
+hash, never its name or content.
+
 ## After changing the code
 
 Double-click **Update JobMatch AI** on the Desktop (it runs `Update-JobMatch.ps1`). It:

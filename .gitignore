@@ -38,6 +38,7 @@ data/generated/
 data/sessions/
 data/feedback/
 data/logs/
+data/open_access_until.txt
 data/resume_profile.json
 data/resume_analysis.json
 data/resume_extraction_quality.json
